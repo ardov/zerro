@@ -109,7 +109,7 @@ describe('replica recovery across persisted reloads', () => {
       user: 7,
       incomeAccount: 'cash',
       outcomeAccount: 'cash',
-      opOutcomeInstrument: 0,
+      opOutcomeInstrument: -1,
     })
     const response = { ...familyResponse(null), transaction: [transaction] }
     const base = applyPatch(makeStore(), response)
@@ -123,13 +123,12 @@ describe('replica recovery across persisted reloads', () => {
     const app = newApp()
     await app.dispatch(loadLocalData())
     const path = 'transaction[0].opOutcomeInstrument'
+    const invalidId = `${path} has type number (expected non-negative integer)`
     expect(app.getState().data.journalRecoveryReason).toBe(
-      `${path} references a missing entity (row.id="purchase", opOutcomeInstrument=0, target=instrument.id)`
+      `${invalidId} (row.id="purchase", opOutcomeInstrument=-1, target=instrument.id)`
     )
     expect(captureError).toHaveBeenCalledWith(
-      new Error(
-        `Local journal recovery required: ${path} references a missing entity`
-      )
+      new Error(`Local journal recovery required: ${invalidId}`)
     )
 
     Reflect.deleteProperty(transaction, 'opOutcomeInstrument')

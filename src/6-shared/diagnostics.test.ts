@@ -6,6 +6,7 @@ import {
   reportableRecoveryReason,
 } from '@/zerro-core/replica'
 import {
+  makeAccount,
   makeMerchant,
   makeStore,
   makeUser,
@@ -30,6 +31,36 @@ function dataset() {
     user: { 1: makeUser({ id: 1, parent: null, currency: 1, country: null }) },
   })
 }
+
+it('reports malformed original currency IDs but accepts missing dictionary entries', async () => {
+  const { captureDataWarnings } = await import('./diagnostics')
+  const store = dataset()
+  store.account.cash = makeAccount({ id: 'cash' })
+  const legs = { incomeAccount: 'cash', outcomeAccount: 'cash' }
+  store.transaction.expense = makeTransaction({
+    id: 'expense',
+    ...legs,
+    opOutcome: 3.25,
+    opOutcomeInstrument: 12265,
+  })
+  store.transaction.income = makeTransaction({
+    id: 'income',
+    ...legs,
+    opIncome: 2.5,
+    opIncomeInstrument: 402451,
+  })
+  captureDataWarnings(store, 'local')
+  expect(Sentry.captureMessage).not.toHaveBeenCalled()
+
+  store.transaction.expense.opOutcomeInstrument = -1
+  captureDataWarnings(store, 'local')
+  expect(Sentry.captureMessage).toHaveBeenCalledExactlyOnceWith(
+    'Zenmoney transaction.opOutcomeInstrument: invalid_type',
+    expect.objectContaining({
+      tags: expect.objectContaining({ expected: 'non-negative integer' }),
+    })
+  )
+})
 
 it('groups by entity, field, reason and types without sending row data or indexes', async () => {
   const { captureDataWarnings } = await import('./diagnostics')
@@ -182,12 +213,12 @@ it('groups recovery errors independently of row indexes and separates failure re
   const store = dataset()
   for (const [index, value] of [undefined, '42', 42, 99].entries()) {
     const id = String(index)
-    const row = makeTransaction({ id, opOutcomeInstrument: value as number })
-    if (value === undefined) Reflect.deleteProperty(row, 'opOutcomeInstrument')
+    const row = makeTransaction({ id, outcomeInstrument: value as number })
+    if (value === undefined) Reflect.deleteProperty(row, 'outcomeInstrument')
     store.transaction[id] = row
   }
   eachReferenceIssue(store, issue => {
-    if (issue.reference.field === 'opOutcomeInstrument')
+    if (issue.reference.field === 'outcomeInstrument')
       captureError(
         new Error(
           `Local journal recovery required: ${reportableRecoveryReason(issue.message)}`

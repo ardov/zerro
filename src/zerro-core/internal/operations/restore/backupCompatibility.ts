@@ -60,15 +60,7 @@ export function checkBackupCompatibility(
     .forEach(addTransferInstruments)
   Object.values(backup.transaction)
     .filter(transaction => !transaction.deleted)
-    .forEach(transaction => {
-      addTransferInstruments(transaction)
-      if (transaction.opIncomeInstrument !== null) {
-        requiredInstruments.add(transaction.opIncomeInstrument)
-      }
-      if (transaction.opOutcomeInstrument !== null) {
-        requiredInstruments.add(transaction.opOutcomeInstrument)
-      }
-    })
+    .forEach(addTransferInstruments)
 
   if (
     [...requiredInstruments].some(id => !current.instrument[id]) ||

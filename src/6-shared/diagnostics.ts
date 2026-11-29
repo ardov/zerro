@@ -41,7 +41,7 @@ export function captureError(error: Error, errorInfo?: ErrorInfo) {
 
   // Recovery stores the display reason as text. Group its safe summary independently of row/list positions.
   const recovery =
-    /^(Local|Full reload) (journal|outbox) recovery required: (\w+)\[\d+\]\.(\w+)(?:\[\d+\])? (references a missing entity|is missing \(expected \w+\)|has type \w+ \(expected \w+\))$/.exec(
+    /^(Local|Full reload) (journal|outbox) recovery required: (\w+)\[\d+\]\.(\w+)(?:\[\d+\])? (references a missing entity|is missing \(expected \w+\)|has type \w+ \(expected [\w -]+\))$/.exec(
       error.message
     )
   if (recovery) {

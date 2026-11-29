@@ -24,6 +24,8 @@ export type TEntityReference = {
   nullableWhen?: (row: TRowLike) => boolean
   /** Reserved values that are not references at all. */
   exempt?: readonly (string | number)[]
+  /** A valid ID is allowed even when the target dictionary has no matching row. */
+  allowMissingTarget?: boolean
   /** Defaults to `reject`: a dangling reference is corruption. */
   read?: TReferenceRead
   /** Defaults to `reject`: the writer is not allowed to invent a fix. */
@@ -121,12 +123,14 @@ export const entityReferences: readonly TEntityReference[] = [
     field: 'opIncomeInstrument',
     to: 'instrument',
     nullable: true,
+    allowMissingTarget: true,
   },
   {
     from: 'transaction',
     field: 'opOutcomeInstrument',
     to: 'instrument',
     nullable: true,
+    allowMissingTarget: true,
   },
 ]
 
@@ -339,7 +343,14 @@ function checkReference(
     const present = hasRow(store, reference.to, id)
     if (typeof id !== expectedId)
       report('invalid_type', field, id, expectedId, !present)
-    else if (!present) report('missing_reference', field, id, expectedId, true)
+    else if (
+      reference.allowMissingTarget &&
+      typeof id === 'number' &&
+      (!Number.isSafeInteger(id) || id < 0)
+    )
+      report('invalid_type', field, id, 'non-negative integer', true)
+    else if (!present && !reference.allowMissingTarget)
+      report('missing_reference', field, id, expectedId, true)
   }
 
   if (isEmptyReference(reference, value, row)) return
