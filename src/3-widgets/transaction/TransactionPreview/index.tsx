@@ -6,7 +6,12 @@ import { useStore } from 'react-redux'
 import type { RootState } from '@/store'
 import type { TPendingEdit } from './usePendingEdit'
 import { useTranslation } from 'react-i18next'
-import type { TAccountId, TTransaction, TTransactionId } from '@/6-shared/types'
+import type {
+  TAccountId,
+  TTagId,
+  TTransaction,
+  TTransactionId,
+} from '@/6-shared/types'
 import { Button, IconButton } from '@/6-shared/ui/kit/Button'
 import { AmountInlineField } from '@/6-shared/ui/kit/AmountInput'
 import { useBottomSheetLayout } from '@/6-shared/ui/kit/useBottomSheetLayout'
@@ -22,6 +27,8 @@ import {
   NotesIcon,
   MoneyInIcon,
   MoneyOutIcon,
+  EditIcon,
+  SearchIcon,
   TransferDirectionIcon,
 } from '@/6-shared/ui/Icons'
 import { cn } from '@/6-shared/ui/shadcn/utils'
@@ -31,6 +38,15 @@ import { track } from '@/6-shared/analytics'
 import { useAppCommand, useAppSelector } from '@/store'
 import { core } from '@/zerro-core/redux'
 import { SmartAmount } from '@/3-widgets/Amount'
+import { FieldContextMenu } from '@/3-widgets/FieldContextMenu'
+import type { MenuItem } from '@/6-shared/ui/kit/Menu'
+import { useEditAccount } from '../../account/accountEditScreen'
+import { useEditDialog as useEditCategory } from '../../category/EnvelopeEditDialog/screen'
+import {
+  accountTransactions,
+  categoryTransactions,
+  type TRelatedTransactions,
+} from '../relatedTransactionFilters'
 
 import { AccountField } from './AccountField'
 import { ActionsMenu } from './ActionsMenu'
@@ -43,6 +59,7 @@ import { TypeSelect, draftTypes } from './TypeSelect'
 import { Receipt } from './Receipt'
 import { Map } from './Map'
 import type {
+  TCreateDraftDefaults,
   TDraftContext,
   TDraftField,
   TDraftIssues,
@@ -92,10 +109,7 @@ export type TransactionPreviewProps = {
   onClose: () => void
   onOpenOther: (id: TTransactionId) => void
   onPendingEdit?: TPendingEdit
-  onOpenList?: (
-    query: core.transactions.TTransactionQuery,
-    title: string
-  ) => void
+  onOpenList?: (list: TRelatedTransactions) => void
 }
 
 export const TransactionPreview: FC<TransactionPreviewProps> = props => {
@@ -134,23 +148,38 @@ export const TransactionPreview: FC<TransactionPreviewProps> = props => {
   )
 }
 
+type TransactionCreatePreset = {
+  defaults: TCreateDraftDefaults
+  extraCategory?: core.tags.TTagPopulated
+  savePosting: (
+    input: core.transactions.TCreatePostingInput
+  ) => string | undefined
+}
+
 export const TransactionCreate = ({
   popup,
   query,
   copyFrom,
+  preset,
   onCreated,
 }: {
   popup: SurfaceController
   onCreated: () => void
 } & (
-  | { query: core.transactions.TTransactionQuery; copyFrom?: never }
-  | { copyFrom: TTransaction; query?: never }
+  | {
+      query: core.transactions.TTransactionQuery
+      copyFrom?: never
+      preset?: never
+    }
+  | { copyFrom: TTransaction; query?: never; preset?: never }
+  | { preset: TransactionCreatePreset; query?: never; copyFrom?: never }
 )) => (
   <TransactionEditor
     onClose={() => popup.setOpen(false)}
     onOpenOther={() => {}}
     createQuery={query}
     createFrom={copyFrom}
+    preset={preset}
     createPopup={popup}
     onCreated={onCreated}
   />
@@ -180,6 +209,7 @@ const TransactionEditor = ({
   onPendingEdit,
   onOpenList,
   createQuery,
+  preset,
   createFrom,
   createPopup,
   onCreated,
@@ -189,6 +219,7 @@ const TransactionEditor = ({
   onOpenOther: (id: TTransactionId) => void
   onPendingEdit?: TPendingEdit
   onOpenList?: TransactionPreviewProps['onOpenList']
+  preset?: TransactionCreatePreset
   createQuery?: core.transactions.TTransactionQuery
   createFrom?: TTransaction
   createPopup?: SurfaceController
@@ -196,6 +227,8 @@ const TransactionEditor = ({
 }) => {
   const store = useStore<RootState>()
   const ask = useAsk()
+  const editAccount = useEditAccount()
+  const editCategory = useEditCategory()
   const narrow = useBottomSheetLayout()
   const id = tr?.id ?? ''
   const { t } = useTranslation('transaction')
@@ -212,7 +245,6 @@ const TransactionEditor = ({
   const allAccounts = core.accounts.useAll()
   const tags = useAppSelector(core.tags.selectAll)
   const tagNames = useAppSelector(core.tags.selectPopulated)
-  const debtorNames = useAppSelector(core.debtors.selectOptions)
   const merchants = core.merchants.useAll()
   const instruments = core.instruments.useAll()
   const debtAccountId = useAppSelector(core.accounts.selectDebtAccountId)
@@ -245,7 +277,9 @@ const TransactionEditor = ({
     if (tr) return toDraft(tr, ctx)
     if (createFrom) return toDraft(createFrom, ctx)
 
-    const defaults = createQuery ? createDefaultsFromQuery(createQuery) : {}
+    const defaults =
+      preset?.defaults ??
+      (createQuery ? createDefaultsFromQuery(createQuery) : {})
     const lastAccount = loadLastTransactionAccount()
     const preferredAccount =
       defaults.account ??
@@ -257,10 +291,13 @@ const TransactionEditor = ({
       account: preferredAccount,
     })
   })
+  const extraCategory = preset?.extraCategory
   const draft = fixDraft(storedDraft, {
     accounts: allAccounts,
     tags,
     merchants,
+    // Saving the preset creates its category, so the draft may keep it.
+    extraTagId: extraCategory?.id,
   })
   if (draft !== storedDraft) setDraft(draft)
   // Clear each marked field once it becomes valid; only another rejected save may mark it again.
@@ -299,6 +336,7 @@ const TransactionEditor = ({
   const edit = (next: Partial<TTransactionDraft>) =>
     setDraft({ ...draft, ...next })
 
+  const [createError, setCreateError] = useState<string>()
   const onCreate = () => {
     if (hasIssues(issues)) {
       setMarked(Object.keys(issues) as TDraftField[])
@@ -308,7 +346,13 @@ const TransactionEditor = ({
     const command = toCreateInput(draft, ctx, startedAt)
     if (!command) return
     if (command.type === 'transfer') createTransfer(command.input)
-    else createPosting(command.input)
+    else if (preset) {
+      const error = preset.savePosting(command.input)
+      if (error) {
+        setCreateError(error)
+        return
+      }
+    } else createPosting(command.input)
     saveLastTransactionAccount(
       command.type === 'transfer'
         ? command.input.fromAccountId
@@ -395,19 +439,71 @@ const TransactionEditor = ({
       : instruments[instrument]?.shortTitle
   }
 
+  const debt = isDebt(draft.type)
   const lists = useMemo(
     () =>
-      tr && onOpenList
-        ? relatedLists(tr, {
-            merchants,
-            tagNames,
-            debtorNames,
-            debtAccountId,
-            t,
-          })
-        : [],
-    [tr, onOpenList, merchants, tagNames, debtorNames, debtAccountId, t]
+      tr && onOpenList ? relatedLists(tr, { merchants, tagNames, t }) : [],
+    [tr, onOpenList, merchants, tagNames, t]
   )
+  const openRelated = ({ title, initialQuery }: TRelatedTransactions) => {
+    // A time edit must name its recreated id before this is covered.
+    save(draft)
+    onOpenList?.({ title, initialQuery })
+  }
+  const transactionsItem = (
+    label: string,
+    list: TRelatedTransactions
+  ): MenuItem => ({
+    id: 'transactions',
+    label,
+    start: <SearchIcon />,
+    onSelect: () => openRelated(list),
+  })
+
+  const accountItems = (id: TAccountId): MenuItem[] => {
+    const account = accounts[id]
+    if (!tr || !account) return []
+    const items: MenuItem[] = []
+    if (core.accounts.canEditAccount(account))
+      items.push({
+        id: 'edit',
+        label: t('entitySettings:editAccount'),
+        start: <EditIcon />,
+        onSelect: () => {
+          save(draft)
+          editAccount(id)
+        },
+      })
+    if (onOpenList)
+      items.push(
+        transactionsItem(t('sameAccount'), accountTransactions(account))
+      )
+    return items
+  }
+
+  const categoryItems = (id: TTagId): MenuItem[] => {
+    const category = tagNames[id]
+    if (!tr || !category) return []
+    const items: MenuItem[] = [
+      {
+        id: 'edit',
+        label: t('entitySettings:editCategory'),
+        start: <EditIcon />,
+        onSelect: () => {
+          save(draft)
+          editCategory(core.envelopes.envId.get(core.envelopes.EnvType.Tag, id))
+        },
+      },
+    ]
+    if (onOpenList)
+      items.push(
+        transactionsItem(t('sameCategory'), categoryTransactions(category))
+      )
+    return items
+  }
+
+  const place = lists.find(list => list.id === 'counterparty')
+  const placeItems = place ? [transactionsItem(place.label, place)] : []
 
   const content = (
     // `min-h-full` fills a column it is laid out in; `grow` fills a drawer's
@@ -432,11 +528,7 @@ const TransactionEditor = ({
             viewed={core.transactions.isViewed(tr)}
             onCopy={() => ask(<TransactionCopy transaction={tr} />)}
             lists={lists}
-            onOpenList={list => {
-              // A time edit must name its recreated id before this is covered.
-              save(draft)
-              onOpenList?.(list.query, list.title)
-            }}
+            onOpenList={openRelated}
             onDelete={() => {
               remove([id])
               track('transaction_deleted', {
@@ -474,16 +566,18 @@ const TransactionEditor = ({
         {transfer ? (
           <div className="relative flex flex-col gap-3">
             <FieldGroup>
-              <AccountField
-                className="rounded-b-sm"
-                invalid={!!marks.fromAccount}
-                label={t('accountFrom')}
-                value={draft.fromAccount}
-                excludeIds={[...excludedAccounts, draft.toAccount]}
-                onChange={account =>
-                  commit(setTransferAccount(draft, 'from', account))
-                }
-              />
+              <FieldContextMenu items={accountItems(draft.fromAccount)}>
+                <AccountField
+                  className="rounded-b-sm"
+                  invalid={!!marks.fromAccount}
+                  label={t('accountFrom')}
+                  value={draft.fromAccount}
+                  excludeIds={[...excludedAccounts, draft.toAccount]}
+                  onChange={account =>
+                    commit(setTransferAccount(draft, 'from', account))
+                  }
+                />
+              </FieldContextMenu>
               <AmountField
                 className="rounded-t-sm"
                 invalid={!!marks.fromAmount}
@@ -500,19 +594,21 @@ const TransactionEditor = ({
               />
             </FieldGroup>
             <FieldGroup>
-              <AccountField
-                className="rounded-b-sm"
-                invalid={!!marks.toAccount}
-                error={
-                  marks.toAccount === 'sameAccount' && t('issue_sameAccount')
-                }
-                label={t('accountTo')}
-                value={draft.toAccount}
-                excludeIds={[...excludedAccounts, draft.fromAccount]}
-                onChange={account =>
-                  commit(setTransferAccount(draft, 'to', account))
-                }
-              />
+              <FieldContextMenu items={accountItems(draft.toAccount)}>
+                <AccountField
+                  className="rounded-b-sm"
+                  invalid={!!marks.toAccount}
+                  error={
+                    marks.toAccount === 'sameAccount' && t('issue_sameAccount')
+                  }
+                  label={t('accountTo')}
+                  value={draft.toAccount}
+                  excludeIds={[...excludedAccounts, draft.fromAccount]}
+                  onChange={account =>
+                    commit(setTransferAccount(draft, 'to', account))
+                  }
+                />
+              </FieldContextMenu>
               <AmountField
                 className="rounded-t-sm"
                 invalid={!!marks.toAmount}
@@ -551,6 +647,7 @@ const TransactionEditor = ({
                 >
                   <AmountInlineField
                     label={t('amount')}
+                    precision={preset ? 4 : 2}
                     autoFocus={!tr && !narrow}
                     value={draft.amount}
                     onChange={amount => edit({ amount })}
@@ -580,6 +677,8 @@ const TransactionEditor = ({
               {categorized && (
                 <CategoryRow
                   value={draft.tag ?? []}
+                  extraCategory={extraCategory}
+                  contextItems={categoryItems}
                   align="center"
                   preferredType={draft.type === 'income' ? 'income' : 'outcome'}
                   onAction={action =>
@@ -591,13 +690,15 @@ const TransactionEditor = ({
                 />
               )}
             </div>
-            <AccountField
-              label={t('account')}
-              value={draft.account}
-              excludeIds={excludedAccounts}
-              invalid={!!marks.account}
-              onChange={account => commit({ ...draft, account })}
-            />
+            <FieldContextMenu items={accountItems(draft.account)}>
+              <AccountField
+                label={t('account')}
+                value={draft.account}
+                excludeIds={excludedAccounts}
+                invalid={!!marks.account}
+                onChange={account => commit({ ...draft, account })}
+              />
+            </FieldContextMenu>
           </>
         )}
 
@@ -611,17 +712,19 @@ const TransactionEditor = ({
         />
 
         {!transfer && (
-          <MerchantField
-            required={!!tr && isDebt(draft.type)}
-            invalid={!!marks.payee}
-            error={marks.payee && t(`issue_${marks.payee}`)}
-            payee={draft.payee}
-            originalPayee={tr?.originalPayee ?? null}
-            merchant={draft.merchant}
-            debt={isDebt(draft.type)}
-            placeholder={isDebt(draft.type) ? t('debtor') : t('payee')}
-            onChange={named => commit(setDraftMerchant(draft, named))}
-          />
+          <FieldContextMenu items={placeItems}>
+            <MerchantField
+              required={!!tr && debt}
+              invalid={!!marks.payee}
+              error={marks.payee && t(`issue_${marks.payee}`)}
+              payee={draft.payee}
+              originalPayee={tr?.originalPayee ?? null}
+              merchant={draft.merchant}
+              debt={debt}
+              placeholder={debt ? t('debtor') : t('payee')}
+              onChange={named => commit(setDraftMerchant(draft, named))}
+            />
+          </FieldContextMenu>
         )}
 
         <Textarea
@@ -668,6 +771,11 @@ const TransactionEditor = ({
 
       {!tr && (
         <div className="sticky bottom-0 mt-auto bg-ui-card px-6 pt-2 pb-6">
+          {createError && (
+            <p role="alert" className="mb-2 text-ui-14 text-ui-error">
+              {createError}
+            </p>
+          )}
           <Button variant="primary" onClick={onCreate} className="w-full">
             {t('btnCreate')}
           </Button>

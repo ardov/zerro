@@ -57,6 +57,7 @@ export function SurfaceCloseButton(
 export function SurfaceContent(props: {
   title?: ReactNode
   titleId: string
+  headerActions?: ReactNode
   close?: ReactElement
   children: ReactNode
   className?: string
@@ -92,7 +93,20 @@ export function SurfaceContent(props: {
               {title}
             </h2>
           )}
-          {close}
+          {props.headerActions ? (
+            <div className="flex shrink-0 items-center gap-1">
+              {props.headerActions}
+              {close && (
+                <span
+                  aria-hidden
+                  className="mx-1 h-4 border-l border-ui-border"
+                />
+              )}
+              {close}
+            </div>
+          ) : (
+            close
+          )}
         </div>
       )}
       {contentScrolls ? (

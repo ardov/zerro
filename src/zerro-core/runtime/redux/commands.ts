@@ -26,10 +26,6 @@ import {
   type TTransactionEditablePatch,
   type TTransactionRecreatePatch,
 } from '../../internal/domain/zenmoney/entities/transactions'
-import {
-  compilePatchAccount,
-  type TAccountId,
-} from '../../internal/domain/zenmoney/entities/accounts'
 import { compileCreateMerchant } from '../../internal/domain/zenmoney/entities/merchants'
 import {
   compileDeleteReminder,
@@ -485,21 +481,6 @@ export function recreateTransaction(
     execute(dispatch, getState, extra)
     return replacementId
   }
-}
-
-export function setAccountInBalance(
-  id: TAccountId,
-  inBalance: boolean
-): AppThunk {
-  return executeCommand(
-    state => ({
-      operations: entityOperations(
-        selectData(state),
-        compilePatchAccount(selectData(state).account, { id, inBalance })
-      ),
-    }),
-    { verb: 'account-in-balance-set', args: { id } }
-  )
 }
 
 export function setReminder(

@@ -11,3 +11,4 @@ export type {
 } from './controller'
 export { useOverlayBack } from './useOverlayBack'
 export { useScreenOrder, useIsTopScreen } from './useScreenOrder'
+export { useRetainedInstances } from './useRetainedInstances'

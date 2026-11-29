@@ -32,7 +32,6 @@ export const useAll = () => useAppSelector(selectAll)
 export const usePopulated = () => useAppSelector(selectPopulated)
 export const useInBudget = () => useAppSelector(selectInBudget)
 export const useSaving = () => useAppSelector(selectSaving)
-export { setAccountInBalance as setInBalance } from './commands'
 export type { TAccountPopulated } from '../../internal/domain/zerro/accounts/read'
 
 export {

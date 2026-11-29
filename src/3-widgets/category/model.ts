@@ -52,6 +52,7 @@ export function commonCategories(values: readonly (readonly TTagId[])[]) {
 export type Category = {
   id: TTagId
   name: string
+  uniqueName?: string
   title: string
   parent?: TTagId | null
   showIncome?: boolean
@@ -96,10 +97,11 @@ export function categoryChoices<T extends Category>(
   const search = query.trim()
   const queries = searchQueries(query)
   for (const category of available) {
-    const excluded = excludeIds.includes(category.id) && category.id !== value
+    if (excludeIds.includes(category.id) && category.id !== value) continue
+    eligible.add(category.id)
     const matches = search
       ? queries.some(text =>
-          `${category.name} ${category.title}`
+          `${category.uniqueName ?? category.name} ${category.title}`
             .toLocaleLowerCase()
             .includes(text)
         )
@@ -111,14 +113,11 @@ export function categoryChoices<T extends Category>(
             (preferredType === 'income'
               ? category.showIncome
               : category.showOutcome)))
-    if (!excluded) {
-      eligible.add(category.id)
-      if (matches) visible.add(category.id)
-    }
-  }
-  for (const id of [...visible]) {
-    const parent = byId.get(id)?.parent
-    if (parent && byId.has(parent)) visible.add(parent)
+    if (!matches) continue
+    visible.add(category.id)
+    const parent = category.parent ? byId.get(category.parent) : undefined
+    if (parent && (!parent.archive || parent.id === value))
+      visible.add(parent.id)
   }
   const sorted = available
     .filter(category => visible.has(category.id))

@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import AccountList from './AccountList'
+import { useEditAccount } from './accountEditScreen'
+import { toISODate } from '@/6-shared/helpers/date'
 import Accounts from '@/2-pages/Accounts'
 import { DebtorList } from '@/3-widgets/DebtorList'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
@@ -25,7 +27,7 @@ export const BankMarks: Story = {
       {[
         { id: 'known', title: 'Bank account', company: 12574 },
         { id: 'missing', title: 'Unknown bank', company: -1 },
-        { id: 'cash', title: 'Cash', company: null },
+        { id: 'cash', title: 'Cash', company: 12574, type: 'cash' },
         {
           id: 'archived',
           title: 'Archived account with a very long name that should fade',
@@ -37,7 +39,7 @@ export const BankMarks: Story = {
         <Account
           key={account.id}
           account={{
-            ...makeAccount({ ...account, type: 'checking' }),
+            ...makeAccount({ type: 'checking', ...account }),
             fxCode: 'USD',
             inBudget: true,
             startBalanceReal: 0,
@@ -49,8 +51,12 @@ export const BankMarks: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const bank = canvas.getByRole('button', { name: /Bank account/ })
+    await waitFor(
+      () =>
+        expect(bank.querySelector('img')?.naturalWidth ?? 0).toBeGreaterThan(0),
+      { timeout: 10000 }
+    )
     const image = bank.querySelector('img')!
-    await waitFor(() => expect(image.naturalWidth).toBeGreaterThan(0))
     expect(image.getBoundingClientRect().width).toBe(20)
     expect(image.getBoundingClientRect().height).toBe(20)
     const archived = canvas.getByRole('button', { name: /Archived account/ })
@@ -142,10 +148,210 @@ export const AccountInteractions: Story = {
     await waitFor(() => expect(row).toHaveFocus())
     fireEvent.contextMenu(row, { clientX: 150, clientY: 100 })
     const menu = await body.findByRole('menu')
-    expect(within(menu).getAllByRole('menuitem')).toHaveLength(1)
+    await userEvent.click(
+      within(menu).getByRole('menuitem', { name: 'Edit account' })
+    )
+    const form = within(await body.findByRole('dialog', { name: 'Account' }))
+    expect(form.getByRole('textbox', { name: 'Name' })).toHaveValue('HSBC USD')
+    const current = form.getByRole('textbox', {
+      name: 'Current balance',
+    }) as HTMLInputElement
+    const opening = form.getByRole('textbox', {
+      name: 'Opening balance',
+    }) as HTMLInputElement
+    const numberOf = (input: HTMLInputElement) =>
+      Number(input.value.replace(/\s/g, '').replace(',', '.'))
+    const original = numberOf(current)
+    const base = numberOf(opening)
+    await userEvent.clear(opening)
+    await userEvent.type(opening, String(base + 10))
+    expect(numberOf(current)).toBeCloseTo(original + 10, 4)
+    const delta = -20.004
+    await userEvent.clear(current)
+    await userEvent.type(current, (original + delta).toFixed(3))
+    expect(numberOf(opening)).toBeCloseTo(base + delta, 4)
+    const create = form.getByRole('button', {
+      name: /Create an adjustment for/,
+    })
+    const label = form.getByText('Opening balance', {
+      selector: '[data-field-focus="control"]',
+    })
+    expect(create.getBoundingClientRect().left).toBeCloseTo(
+      label.getBoundingClientRect().left +
+        parseFloat(getComputedStyle(label).paddingLeft),
+      0
+    )
+    expect(create.getBoundingClientRect().top).toBeGreaterThan(
+      opening.getBoundingClientRect().bottom
+    )
+    await userEvent.click(create)
+    const newTransaction = () =>
+      body.findByRole('dialog', { name: 'New transaction' })
+    const first = await newTransaction()
     await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(menu).not.toBeInTheDocument())
+    await waitFor(() => expect(first).not.toBeInTheDocument())
+    expect(numberOf(opening)).toBeCloseTo(base + delta, 4)
+    await userEvent.click(create)
+    const adjustment = within(await newTransaction())
+    expect(adjustment.getByLabelText('Date')).toHaveValue(toISODate(Date.now()))
+    expect(
+      adjustment.getByRole('combobox', { name: /Account/ })
+    ).toHaveTextContent('HSBC USD')
+    await waitFor(() =>
+      expect(adjustment.getByText('Adjustment')).toBeVisible()
+    )
+    expect(adjustment.getByRole('textbox', { name: 'Amount' })).toHaveValue(
+      new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 4 }).format(
+        Math.abs(base + delta)
+      )
+    )
+    await userEvent.type(
+      adjustment.getByRole('textbox', { name: 'Comment' }),
+      'Opening adjustment'
+    )
+    await userEvent.click(
+      adjustment.getByRole('button', { name: 'Create transaction' })
+    )
+    await waitFor(() => expect(numberOf(opening)).toBe(0))
+    expect(numberOf(current)).toBeCloseTo(original + delta, 4)
+    const correction = form.getByRole('combobox', {
+      name: /When balances differ/,
+    })
+    await userEvent.click(correction)
+    await userEvent.click(
+      await body.findByRole('option', {
+        name: 'Update balance without a transaction',
+      })
+    )
+    await waitFor(() =>
+      expect(form.getByRole('status')).toHaveTextContent(
+        'opening balance and the entire balance history'
+      )
+    )
+    await userEvent.click(correction)
+    await userEvent.click(
+      await body.findByRole('option', { name: 'Ask every time' })
+    )
+    await waitFor(() => expect(form.queryByRole('status')).toBeNull())
+    await userEvent.click(form.getByRole('button', { name: 'Archive' }))
+    const archived = within(
+      await body.findByRole('dialog', { name: 'Archived account' })
+    )
+    await userEvent.click(
+      archived.getByRole('button', { name: 'Restore from archive' })
+    )
+    await userEvent.click(form.getByRole('button', { name: 'Delete…' }))
+    const confirm = await body.findByRole('alertdialog')
+    await userEvent.click(
+      within(confirm).getByRole('button', { name: 'Cancel' })
+    )
+    const budget = form.getByRole('switch', {
+      name: 'Include in total balance',
+    })
+    if (budget.getAttribute('aria-checked') === 'true')
+      await userEvent.click(budget)
+    await expect(budget).not.toBeChecked()
+    const name = form.getByRole('textbox', { name: 'Name' })
+    await userEvent.type(name, ' 📍')
+    await userEvent.tab()
+    await expect(budget).not.toBeChecked()
+    await userEvent.click(budget)
+    await expect(budget).toBeChecked()
+    await userEvent.click(budget)
+    await expect(budget).not.toBeChecked()
+    await expect(name).toHaveValue('HSBC USD 📍')
+    await userEvent.click(form.getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
+
+    const pinned = canvas.getByRole('button', { name: /HSBC USD.*📍/ })
+    fireEvent.contextMenu(pinned, { clientX: 150, clientY: 100 })
+    await userEvent.click(
+      await body.findByRole('menuitem', { name: 'Exclude from balance' })
+    )
+    const unpin = await body.findByRole('dialog', {
+      name: 'Exclude this account from the budget?',
+    })
+    await userEvent.click(within(unpin).getByRole('button', { name: 'OK' }))
+    const unpinned = await waitFor(() => {
+      const account = canvas.getByRole('button', { name: /HSBC USD/ })
+      expect(account).not.toHaveTextContent('📍')
+      return account
+    })
+    await waitFor(() => expect(unpin).not.toBeInTheDocument())
+    fireEvent.contextMenu(unpinned, { clientX: 150, clientY: 100 })
+    await body.findByRole('menuitem', { name: 'Include in balance' })
   },
+}
+
+function SettingsTrigger() {
+  const edit = useEditAccount()
+  return <button onClick={() => edit('HSBC USD')}>Open settings</button>
+}
+
+export const CompactAccountFields: Story = {
+  render: () => <SettingsTrigger />,
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: 'Open settings' })
+    )
+    const form = within(await body.findByRole('dialog', { name: 'Account' }))
+    const surface = (el: HTMLElement) =>
+      el.closest('[data-field-control]')!.parentElement!.getBoundingClientRect()
+    const name = surface(form.getByRole('textbox', { name: 'Name' }))
+    const currency = surface(form.getByRole('combobox', { name: /Currency/ }))
+    const type = form.getByRole('combobox', { name: /Account type/ })
+    const bank = form.getByRole('combobox', { name: /Bank HSBC/ })
+    expect(currency.top).toBeCloseTo(name.top, 0)
+    expect(currency.width).toBeLessThan(name.width)
+    const amounts = ['Current balance', 'Credit limit', 'Opening balance'].map(
+      label => {
+        const control = form.getByRole('textbox', { name: label })
+        const row = control.closest('[data-field-control]')!.parentElement!
+        const caption = within(row).getByText(label, {
+          selector: '[data-field-focus="control"]',
+        })
+        const currency = within(row).getByText('$')
+        expect(getComputedStyle(control).textAlign).toBe('right')
+        expect(caption.getBoundingClientRect().right).toBeLessThan(
+          control.getBoundingClientRect().left + 1
+        )
+        expect(control.getBoundingClientRect().right).toBeLessThan(
+          currency.getBoundingClientRect().left + 1
+        )
+        return row
+      }
+    )
+    for (const [index, next] of amounts.slice(1).entries()) {
+      expect(next.getBoundingClientRect().top).toBeGreaterThan(
+        amounts[index].getBoundingClientRect().bottom
+      )
+    }
+    const typeBox = surface(type)
+    const bankBox = surface(bank)
+    expect(bankBox.top).toBeCloseTo(typeBox.top, 0)
+    await userEvent.click(bank)
+    const search = await body.findByRole('combobox', { name: 'Search banks' })
+    await userEvent.type(search, 'HSBC')
+    const option = await body.findByRole('option', { name: 'HSBC UK' })
+    const bankName = within(option).getByText('HSBC')
+    const country = within(option).getByText('UK')
+    expect(country.getBoundingClientRect().left).toBeGreaterThanOrEqual(
+      bankName.getBoundingClientRect().right
+    )
+    expect(getComputedStyle(country).fontSize).toBe(
+      getComputedStyle(bankName).fontSize
+    )
+    await userEvent.click(option)
+    await userEvent.click(type)
+    await userEvent.click(await body.findByRole('option', { name: 'Cash' }))
+    expect(form.queryByRole('combobox', { name: /^Bank(?:\s|$)/ })).toBeNull()
+    expect(surface(type).width).toBeGreaterThan(typeBox.width)
+  },
+}
+export const CompactAccountFieldsMobile: Story = {
+  ...CompactAccountFields,
+  globals: { viewport: { value: 'iphone13' } },
 }
 
 export const AccountsPage: Story = {

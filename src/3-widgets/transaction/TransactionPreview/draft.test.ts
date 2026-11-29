@@ -675,4 +675,11 @@ describe('fixDraft', () => {
       fixDraft({ ...emptyDraft(ctx, 0), tag: ['deleted'] }, entities).tag
     ).toBeNull()
   })
+
+  it('keeps a category that saving will create', () => {
+    const draft = { ...emptyDraft(ctx, 0), tag: ['draft', 'deleted'] }
+    expect(fixDraft(draft, { ...entities, extraTagId: 'draft' }).tag).toEqual([
+      'draft',
+    ])
+  })
 })

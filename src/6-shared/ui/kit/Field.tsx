@@ -317,11 +317,12 @@ export function Field(props: FieldProps) {
     <FieldPrimitive.Root
       invalid={invalid ?? (error ? true : undefined)}
       disabled={disabled}
-      className={className}
+      className={cn('rounded-ui-control', className)}
       style={style}
       render={(rootProps, state) => (
         <div {...rootProps}>
           <FieldSurface
+            className="rounded-[inherit]"
             start={start}
             end={end}
             addonAlign={addonAlign}

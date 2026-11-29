@@ -14,7 +14,9 @@ function StateHarness() {
         <RefreshButton />
       </div>
       <button
-        onClick={() => dispatch(core.accounts.setInBalance('HSBC USD', false))}
+        onClick={() =>
+          dispatch(core.accounts.update('HSBC USD', { inBalance: false }))
+        }
       >
         Edit
       </button>

@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useAppSelector } from '@/store'
+import { getLastSyncTime } from '@/store/data/selectors'
 import { core } from '@/zerro-core/redux'
 import { useCachedValue } from '@/6-shared/hooks/useCachedValue'
 
@@ -11,7 +12,10 @@ export function useTransactionHandover(
   onGone: () => void
 ) {
   const gone = useAppSelector(
-    state => !!id && !core.transactions.selectAll(state)[id]
+    state =>
+      !!id &&
+      getLastSyncTime(state) > 0 &&
+      !core.transactions.selectAll(state)[id]
   )
   const shownId = useCachedValue(id, !!id)
   useEffect(() => {

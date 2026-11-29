@@ -8,7 +8,7 @@ import { useAppSelector } from '@/store'
 import { core } from '@/zerro-core/redux'
 
 import { useMonth } from '../MonthProvider'
-import { EnvelopeEditDialog, useEditDialog } from '../EnvelopeEditDialog'
+import { useEditDialog } from '@/3-widgets/category/EnvelopeEditDialog/screen'
 import { ActivityWidget } from './ActivityWidget'
 import { CommentWidget } from './CommentWidget'
 import { GoalWidget } from './GoalWidget'
@@ -28,7 +28,7 @@ export const EnvelopePreview: FC<EnvelopePreviewProps> = ({ onClose, id }) => {
     id
   ]
   const env = useAppSelector(core.envelopes.selectAll)[id]
-  if (!envMetrics) return null
+  if (!env || !envMetrics) return null
 
   const { currency } = envMetrics
 
@@ -82,8 +82,6 @@ const Header: FC<{
         onClick={onClose}
         children={<CloseIcon />}
       />
-
-      <EnvelopeEditDialog />
     </header>
   )
 }

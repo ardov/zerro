@@ -12,7 +12,7 @@ function Demo() {
   const ask = useAsk()
   const accounts = core.accounts.useAll()
   const transactions = useAppSelector(core.transactions.selectAll)
-  const [accountId] = useState(() => Object.keys(accounts)[0])
+  const accountId = 'HSBC USD'
   const [transactionId] = useState(() => Object.keys(transactions)[0])
   const [choice, setChoice] = useState('none')
   return (

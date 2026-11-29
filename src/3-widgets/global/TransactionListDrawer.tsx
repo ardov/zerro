@@ -1,12 +1,13 @@
 import { useListTransactions } from '../transaction/TransactionList/useListTransactions'
 import type { EnvTransactionsDrawerProps } from './EnvTransactionsDrawer'
 import type { TTransactionId } from '@/6-shared/types'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCachedValue } from '@/6-shared/hooks/useCachedValue'
 import {
   defineScreenInstances,
   useIsTopScreen,
+  useRetainedInstances,
   useScreenOrder,
 } from '@/6-shared/overlays'
 import { ListDetailsSurface } from '@/6-shared/ui/layout/ListDetailsSurface'
@@ -59,19 +60,9 @@ export function TransactionListDrawer() {
   const instances = [...current.instances, ...legacy.instances].sort(
     (a, b) => order.indexOf(a.id) - order.indexOf(b.id)
   )
-  const [rendered, setRendered] = useState(instances)
-  const additions = instances.filter(
-    instance => !rendered.some(old => old.id === instance.id)
-  )
-  if (additions.length) setRendered([...rendered, ...additions])
+  const [rendered, exited] = useRetainedInstances(instances)
   return rendered.map(({ id }) => (
-    <TransactionListInstance
-      key={id}
-      id={id}
-      onExited={() =>
-        setRendered(previous => previous.filter(instance => instance.id !== id))
-      }
-    />
+    <TransactionListInstance key={id} id={id} onExited={() => exited(id)} />
   ))
 }
 
@@ -198,7 +189,7 @@ function TransactionDetails({
     value?.content.kind === 'transaction' ? value.content.id : undefined,
     removeSelf
   )
-  const openList = useOpenRelatedTransactions()
+  const openList = useTransactionDrawer()
   if (content?.kind === 'summary') return summary(() => setValue(null))
   if (!shownId) return null
   return (
@@ -214,16 +205,6 @@ function TransactionDetails({
       onPendingEdit={pending.register}
       onOpenList={openList}
     />
-  )
-}
-
-export function useOpenRelatedTransactions() {
-  const openList = useTransactionDrawer()
-  return useCallback(
-    (query: core.transactions.TTransactionQuery, title: string) => {
-      openList({ initialQuery: query, title })
-    },
-    [openList]
   )
 }
 

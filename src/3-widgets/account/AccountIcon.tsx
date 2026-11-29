@@ -28,7 +28,7 @@ export function AccountIcon({
 }: {
   account?: Pick<TAccount, 'company' | 'type'>
 }) {
-  const company = account?.company
+  const company = account?.type === AccountType.Cash ? null : account?.company
   const [icons, setIcons] = useState(loadedBankIcons)
   const [failedUrl, setFailedUrl] = useState<string>()
   useEffect(() => {

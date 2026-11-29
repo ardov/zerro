@@ -90,12 +90,13 @@ export function fixDraft(
     accounts: Readonly<Record<TAccountId, unknown>>
     tags: Readonly<Record<TTagId, unknown>>
     merchants: Readonly<Record<TMerchantId, unknown>>
+    extraTagId?: TTagId
   }
 ): TTransactionDraft {
   const account = (id: TAccountId) =>
     Object.hasOwn(entities.accounts, id) ? id : ''
-  const remainingTags = draft.tag?.filter(id =>
-    Object.hasOwn(entities.tags, id)
+  const remainingTags = draft.tag?.filter(
+    id => id === entities.extraTagId || Object.hasOwn(entities.tags, id)
   )
   const tag =
     remainingTags?.length === draft.tag?.length

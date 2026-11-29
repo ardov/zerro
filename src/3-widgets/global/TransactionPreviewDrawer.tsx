@@ -12,7 +12,7 @@ import {
 } from '../transaction/TransactionPreview'
 import { useTransactionHandover } from '../transaction/TransactionPreview/useTransactionHandover'
 import { usePendingEdit } from '../transaction/TransactionPreview/usePendingEdit'
-import { useOpenRelatedTransactions } from './TransactionListDrawer'
+import { useTransactionDrawer } from './TransactionListDrawer'
 
 /** Opening another transaction in the same screen replaces its entry, so Back still returns to the page. */
 export const transactionScreen = defineScreen<TTransactionId>('transaction')
@@ -81,7 +81,7 @@ function TransactionScreenDrawer({
     summary ? transactionSummaryScreen.name : undefined
   )
   const pending = usePendingEdit()
-  const openList = useOpenRelatedTransactions()
+  const openList = useTransactionDrawer()
   const [id, setId] = screen.use(pending.finish)
   const openOther = screen.useOpen()
   const remove = screen.useRemove()

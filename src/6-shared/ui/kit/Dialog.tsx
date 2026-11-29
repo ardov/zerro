@@ -25,6 +25,7 @@ type DialogOptions = SurfaceName & {
   /** Keep the editor open when its backdrop is pressed. */
   disablePointerDismissal?: boolean
   mobile?: 'dialog' | 'drawer'
+  headerActions?: ReactNode
   closeButton?: boolean
   className?: string
   contentClassName?: string
@@ -126,6 +127,7 @@ function CenteredDialog(props: DialogSurfaceProps & { alert?: boolean }) {
             )}
           >
             <SurfaceContent
+              headerActions={props.headerActions}
               title={title}
               titleId={titleId}
               className={contentClassName}

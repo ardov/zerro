@@ -1,5 +1,6 @@
-import type { core } from '@/zerro-core/redux'
-import { useCallback } from 'react'
+import { core } from '@/zerro-core/redux'
+import { useAppSelector } from '@/store'
+import { useCallback, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formatDate } from '@/6-shared/helpers/date'
 import { useCachedValue } from '@/6-shared/hooks/useCachedValue'
@@ -23,6 +24,13 @@ export function useSelectedEnvelope() {
 
 export function SideContent({ docked = false }: { docked?: boolean }) {
   const [id, setId] = envelopeScreen.use()
+  const missing = useAppSelector(
+    state => !!id && id !== 'overview' && !core.envelopes.selectAll(state)[id]
+  )
+  const remove = envelopeScreen.useRemove()
+  useEffect(() => {
+    if (missing) remove()
+  }, [missing, remove])
   const active = useIsTopScreen(envelopeScreen.name)
   const onClose = useCallback(() => setId(null), [setId])
   const { t } = useTranslation('common')

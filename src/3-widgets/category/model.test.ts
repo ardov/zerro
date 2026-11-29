@@ -152,9 +152,21 @@ describe('category choices', () => {
     }
   )
 
-  it.each([{ archive: true, showOutcome: true }, { showOutcome: false }])(
+  it.each([
+    {
+      visibility: { archive: true, showOutcome: true },
+      suggestions: [['child', 0]],
+    },
+    {
+      visibility: { showOutcome: false },
+      suggestions: [
+        ['parent', 0],
+        ['child', 1],
+      ],
+    },
+  ])(
     'keeps inactive parents as context for visible children: %j',
-    visibility => {
+    ({ visibility, suggestions }) => {
       const categories: Category[] = [
         { id: 'parent', name: 'Parent', title: 'Parent', ...visibility },
         {
@@ -178,6 +190,11 @@ describe('category choices', () => {
         ['child', 1],
       ])
       expect(result.hasMore).toBe(false)
+      expect(
+        categoryChoices(categories, { preferredType: 'outcome' }).choices.map(
+          ({ category, indent }) => [category.id, indent]
+        )
+      ).toEqual(suggestions)
     }
   )
 
@@ -195,7 +212,8 @@ describe('category choices', () => {
       id: 'gift',
       parent: 'income',
       name: 'Gift',
-      title: 'Income / Gift',
+      title: 'Gift',
+      uniqueName: 'Income / Gift',
       showIncome: true,
     },
     {
@@ -264,6 +282,7 @@ describe('category choices', () => {
     expect(categoryChoices(categories, {}).hasMore).toBe(false)
   })
   it('searches across preferences and preserves hierarchy and exclusions', () => {
+    expect(ids({ query: 'Income / Gift' })).toEqual(['income', 'gift'])
     expect(ids({ preferredType: 'outcome', query: 'gift' })).toEqual([
       'income',
       'gift',

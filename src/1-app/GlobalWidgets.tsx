@@ -1,3 +1,5 @@
+import { AccountEditDialog } from '@/3-widgets/account/AccountEditDialog'
+import { EnvelopeEditDialog } from '@/3-widgets/category/EnvelopeEditDialog/EnvelopeEditDialog'
 import { TransactionListDrawer } from '@/3-widgets/global/TransactionListDrawer'
 import { TransactionPreviewDrawer } from '@/3-widgets/global/TransactionPreviewDrawer'
 import { JournalRecoveryNotice } from '@/3-widgets/JournalRecoveryNotice'
@@ -18,6 +20,8 @@ export const GlobalWidgets = () => {
       <ZerroDataAccountNotice />
 
       <SettingsScreen />
+      <AccountEditDialog />
+      <EnvelopeEditDialog />
       <HistoryPanel />
       <TransactionPreviewDrawer />
       <TransactionListDrawer />

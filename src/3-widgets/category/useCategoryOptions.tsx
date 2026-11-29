@@ -8,12 +8,25 @@ import type { SelectSearchOptions } from '@/6-shared/ui/kit/SelectCombobox'
 import { categoryChoices, type CategoryChoicesOptions } from './model'
 
 export function useCategoryOptions(
-  options: Omit<CategoryChoicesOptions, 'query'>
+  options: Omit<CategoryChoicesOptions, 'query'> & {
+    omitCategoryId?: TTagId
+    /** A category that is not saved yet but may be chosen. */
+    extraCategory?: core.tags.TTagPopulated
+  }
 ) {
   const { t } = useTranslation()
   const tags = core.tags.usePopulated()
+  const { omitCategoryId, extraCategory, ...choiceOptions } = options
   const { categories, items, byId } = useMemo(() => {
-    const categories = Object.values(tags)
+    const categories = Object.values(tags).filter(
+      tag => tag.id !== omitCategoryId
+    )
+    if (
+      extraCategory &&
+      extraCategory.id !== omitCategoryId &&
+      !tags[extraCategory.id]
+    )
+      categories.push(extraCategory)
     const items = categories.map((category): SelectOption<TTagId> => ({
       value: category.id,
       label: category.name,
@@ -23,15 +36,15 @@ export function useCategoryOptions(
     }))
     const byId = new Map(items.map(item => [item.value, item]))
     return { categories, items, byId }
-  }, [tags])
+  }, [tags, extraCategory, omitCategoryId])
   const search: SelectSearchOptions<TTagId> = {
     label: t('selectCategory'),
     showMoreLabel: t('showAllCategories'),
     filter: (_, query, { expanded }) => {
       const { choices, hasMore } = categoryChoices(categories, {
-        ...options,
+        ...choiceOptions,
         query,
-        showAll: options.showAll || expanded,
+        showAll: choiceOptions.showAll || expanded,
       })
       return {
         items: choices.flatMap(({ category, indent }) => {

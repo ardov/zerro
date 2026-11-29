@@ -39,6 +39,7 @@ export type DrawerProps = SurfaceName & {
   /** For a child-owned scrollport, give the drawer a definite height and no body padding.
    * The child's scroll content must consume --kit-scroll-bottom-inset; ScrollArea does so automatically. */
   contentScrolls?: boolean
+  headerActions?: ReactNode
   children: ReactNode
   onClose?: () => void
   onOpenChangeComplete?: (open: boolean) => void
@@ -224,6 +225,7 @@ function DrawerFrame(props: DrawerSurfaceProps) {
               className="flex min-h-0 flex-1 flex-col overflow-hidden [--kit-scroll-bottom-inset:max(8px,env(safe-area-inset-bottom))]"
             >
               <SurfaceContent
+                headerActions={props.headerActions}
                 disableBodySwipe={side !== 'bottom'}
                 title={title}
                 titleId={titleId}
@@ -233,7 +235,8 @@ function DrawerFrame(props: DrawerSurfaceProps) {
                 )}
                 contentScrolls={contentScrolls}
                 close={
-                  side !== 'bottom' && title != null ? (
+                  (side !== 'bottom' || props.headerActions != null) &&
+                  title != null ? (
                     <Primitive.Close render={<SurfaceCloseButton />} />
                   ) : undefined
                 }
@@ -241,7 +244,8 @@ function DrawerFrame(props: DrawerSurfaceProps) {
                 {children}
               </SurfaceContent>
             </Primitive.Content>
-            {(side === 'bottom' || title == null) && (
+            {((side === 'bottom' && props.headerActions == null) ||
+              title == null) && (
               <Primitive.Close className="sr-only">
                 {t('close')}
               </Primitive.Close>

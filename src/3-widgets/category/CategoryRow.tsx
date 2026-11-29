@@ -8,12 +8,16 @@ import { AddIcon } from '@/6-shared/ui/Icons'
 import { cn } from '@/6-shared/ui/shadcn/utils'
 import { CategorySelect } from './CategorySelect'
 import { CategorySymbol } from '@/6-shared/ui/CategoryIcon'
+import type { MenuItem } from '@/6-shared/ui/kit/Menu'
+import { FieldContextMenu } from '../FieldContextMenu'
 import type { CategoryRowAction, PreferredCategoryType } from './model'
 
 export type CategoryRowProps = {
   value: readonly TTagId[]
+  extraCategory?: core.tags.TTagPopulated
   mixed?: boolean
   onAction: (action: CategoryRowAction) => void
+  contextItems?: (id: TTagId) => readonly MenuItem[]
   preferredType?: PreferredCategoryType
   align?: 'start' | 'center'
   className?: string
@@ -53,6 +57,7 @@ export function CategoryRow(props: CategoryRowProps) {
   const centered = align === 'center' && !empty && !mixed
   const add = (
     <CategorySelect
+      extraCategory={props.extraCategory}
       preferredType={preferredType}
       excludeIds={value}
       onSelect={id => {
@@ -87,40 +92,45 @@ export function CategoryRow(props: CategoryRowProps) {
       )}
     >
       {value.map((id, index) => {
-        const tag = tags[id]
+        const tag =
+          tags[id] ??
+          (props.extraCategory?.id === id ? props.extraCategory : undefined)
         const last = index === value.length - 1
         return (
           <div
             key={index}
             className="relative flex min-w-0 max-w-full items-center"
           >
-            <CategorySelect
-              value={id}
-              preferredType={preferredType}
-              excludeIds={value.filter((_, position) => position !== index)}
-              onSelect={next => {
-                if (next !== id && value.includes(next))
-                  focusAfterRemoval.current = index
-                onAction({ type: 'replace', index, id: next })
-              }}
-              trigger={
-                <Chip
-                  ref={node => {
-                    if (node) chipRefs.current.set(index, node)
-                    else chipRefs.current.delete(index)
-                  }}
-                  color={tag?.colorHEX ?? undefined}
-                  start={
-                    tag && (tag.icon || tag.name !== tag.title) ? (
-                      <CategorySymbol symbol={tag.symbol} />
-                    ) : undefined
-                  }
-                  onRemove={() => remove(index, false)}
-                >
-                  {tag?.name ?? id}
-                </Chip>
-              }
-            />
+            <FieldContextMenu items={props.contextItems?.(id)}>
+              <CategorySelect
+                value={id}
+                extraCategory={props.extraCategory}
+                preferredType={preferredType}
+                excludeIds={value.filter((_, position) => position !== index)}
+                onSelect={next => {
+                  if (next !== id && value.includes(next))
+                    focusAfterRemoval.current = index
+                  onAction({ type: 'replace', index, id: next })
+                }}
+                trigger={
+                  <Chip
+                    ref={node => {
+                      if (node) chipRefs.current.set(index, node)
+                      else chipRefs.current.delete(index)
+                    }}
+                    color={tag?.colorHEX ?? undefined}
+                    start={
+                      tag && (tag.icon || tag.name !== tag.title) ? (
+                        <CategorySymbol symbol={tag.symbol} />
+                      ) : undefined
+                    }
+                    onRemove={() => remove(index, false)}
+                  >
+                    {tag?.name ?? id}
+                  </Chip>
+                }
+              />
+            </FieldContextMenu>
             {last && !mixed && (
               <div
                 className={
@@ -135,6 +145,7 @@ export function CategoryRow(props: CategoryRowProps) {
       })}
       {mixed && (
         <CategorySelect
+          extraCategory={props.extraCategory}
           preferredType={preferredType}
           excludeIds={value}
           onSelect={id => {

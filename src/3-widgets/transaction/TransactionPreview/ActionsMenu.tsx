@@ -112,7 +112,7 @@ function useListCounts(lists: readonly TRelatedList[], open: boolean) {
   const counts = useMemo(() => {
     if (!open) return undefined
     const checks = lists.map(list =>
-      core.transactions.compileQuery(list.query, context, today)
+      core.transactions.compileQuery(list.initialQuery, context, today)
     )
     const counts = checks.map(() => 0)
     Object.values(transactions).forEach(transaction =>

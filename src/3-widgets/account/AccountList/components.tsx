@@ -1,5 +1,4 @@
 import type { FC } from 'react'
-import { useCallback } from 'react'
 import { cn } from '@/6-shared/ui/shadcn/utils'
 import type { core } from '@/zerro-core/redux'
 
@@ -10,6 +9,7 @@ import { Amount } from '@/6-shared/ui/Amount'
 import { Tooltip } from '@/6-shared/ui/kit/Tooltip'
 
 import { useTransactionDrawer } from '@/3-widgets/global/TransactionListDrawer'
+import { accountTransactions } from '@/3-widgets/transaction/relatedTransactionFilters'
 import { AccountMenu } from '@/3-widgets/global/AccountContextMenu'
 import { useAsk } from '@/6-shared/overlays'
 import { useContextMenu } from '@/6-shared/hooks/useContextMenu'
@@ -22,22 +22,12 @@ export const Account: FC<
     'children'
   >
 > = ({ account, className, size = 'sm', ...rest }) => {
-  const transactionDrawer = useTransactionDrawer()
+  const showTransactions = useTransactionDrawer()
   const ask = useAsk()
-  const showTransactions = useCallback(
-    () =>
-      transactionDrawer({
-        title: account.title,
-        initialQuery: {
-          clauses: [{ kind: 'account', ids: [account.id] }],
-        },
-      }),
-    [account.id, account.title, transactionDrawer]
-  )
   const propsToPass = useContextMenu({
     onContextMenu: e =>
       ask(<AccountMenu id={account.id} anchor={getEventAnchor(e)} />),
-    onClick: showTransactions,
+    onClick: () => showTransactions(accountTransactions(account)),
   })
   return (
     <ListRowButton

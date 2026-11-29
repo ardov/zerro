@@ -60,6 +60,14 @@ export function makeStoryStore(scenario: StoryScenario = 'demo') {
               merchant: 'alex',
               comment: 'Alex dollar loan',
             }),
+            income: makeTransaction({
+              ...loan,
+              id: 'income',
+              incomeAccount: 'HSBC USD',
+              outcome: 0,
+              merchant: 'alex',
+              comment: 'Salary',
+            }),
             repayment: makeTransaction({
               ...loan,
               id: 'repayment',

@@ -3,34 +3,32 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { useAppSelector } from '@/store'
 import { core } from '@/zerro-core/redux'
-import { MonthProvider } from '../MonthProvider'
-import { EnvelopeEditDialog, useEditDialog } from './EnvelopeEditDialog'
+import { useEditDialog } from './screen'
 
 const meta = {
   title: 'App/Budgets/EnvelopeEditDialog',
   tags: ['autodocs'],
-  parameters: { app: { scenario: 'demo', route: '/budget' } },
+  parameters: {
+    app: { scenario: 'demo', route: '/budget', globalWidgets: true },
+  },
 } satisfies Meta
 
 export default meta
 type Story = StoryObj
 
-function EditHarness() {
+function EditHarness({ categoryName = 'Food' }: { categoryName?: string }) {
   const open = useEditDialog()
-  // The same selector the envelope preview edits from: the metrics entry for
-  // an envelope is a different shape and has no `originalName`.
   const envelopes = useAppSelector(core.envelopes.selectAll)
   const [id] = useState(
-    () => Object.values(envelopes).find(e => e.name === 'Food')!.id
+    () => Object.values(envelopes).find(e => e.name === categoryName)!.id
   )
   const envelope = envelopes[id]
   return (
     <>
-      <button type="button" onClick={() => open(envelope.id)}>
+      <button type="button" onClick={() => open(id)}>
         Edit envelope
       </button>
-      <output aria-label="Stored name">{envelope.originalName}</output>
-      <EnvelopeEditDialog />
+      <output aria-label="Stored name">{envelope?.originalName}</output>
     </>
   )
 }
@@ -44,11 +42,7 @@ const openDialog = async (canvasElement: HTMLElement) => {
 }
 
 export const PickingFromTheSelects: Story = {
-  render: () => (
-    <MonthProvider>
-      <EditHarness />
-    </MonthProvider>
-  ),
+  render: () => <EditHarness />,
   play: async ({ canvasElement }) => {
     const body = await openDialog(canvasElement)
 
@@ -112,11 +106,7 @@ export const ReturnsFocusAfterRemount: Story = {
 }
 
 export const PickingColor: Story = {
-  render: () => (
-    <MonthProvider>
-      <EditHarness />
-    </MonthProvider>
-  ),
+  render: () => <EditHarness />,
   play: async ({ canvasElement }) => {
     const body = await openDialog(canvasElement)
     const trigger = body.getByRole('button', { name: 'Color and icon' })
@@ -189,10 +179,6 @@ export const Mobile: Story = {
   ...PickingFromTheSelects,
   globals: { viewport: { value: 'zerro499' } },
 }
-export const MobileAutosave: Story = {
-  ...AutosaveAndValidate,
-  globals: { viewport: { value: 'zerro499' } },
-}
 export const MobileDismiss: Story = {
   ...ReturnsFocusAfterRemount,
   globals: { viewport: { value: 'zerro499' } },
@@ -200,4 +186,151 @@ export const MobileDismiss: Story = {
 export const MobileColor: Story = {
   ...PickingColor,
   globals: { viewport: { value: 'zerro499' } },
+}
+
+function ArchiveHarness() {
+  const open = useEditDialog()
+  const envelopes = useAppSelector(core.envelopes.selectAll)
+  return (
+    <>
+      {['Food', 'Groceries'].map(name => (
+        <button
+          key={name}
+          type="button"
+          onClick={() =>
+            open(Object.values(envelopes).find(env => env.name === name)!.id)
+          }
+        >
+          Edit {name}
+        </button>
+      ))}
+    </>
+  )
+}
+
+export const ArchiveCategory: Story = {
+  render: () => <ArchiveHarness />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    const open = async (name: string, archived = false) => {
+      await userEvent.click(
+        canvas.getByRole('button', { name: `Edit ${name}` })
+      )
+      return body.findByRole('dialog', {
+        name: archived ? 'Archived category' : 'Category',
+      })
+    }
+    const archive = (dialog: HTMLElement) =>
+      userEvent.click(within(dialog).getByRole('button', { name: 'Archive' }))
+    const restore = (dialog: HTMLElement) =>
+      userEvent.click(
+        within(dialog).getByRole('button', { name: 'Restore from archive' })
+      )
+    const close = async (dialog: HTMLElement) => {
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(dialog).not.toBeVisible())
+    }
+    const archiveParent = async (choice: string) => {
+      await archive(await body.findByRole('dialog', { name: 'Category' }))
+      const question = await body.findByRole('dialog', {
+        name: 'Archive “Food” with its subcategories?',
+      })
+      await userEvent.click(
+        within(question).getByRole('button', { name: choice })
+      )
+      return body.findByRole('dialog', { name: 'Archived category' })
+    }
+
+    await archive(await open('Groceries'))
+    await restore(
+      await body.findByRole('dialog', { name: 'Archived category' })
+    )
+    await close(await body.findByRole('dialog', { name: 'Category' }))
+
+    await open('Food')
+    await close(await archiveParent('This category only'))
+    await close(await open('Groceries'))
+
+    await restore(await open('Food', true))
+    await close(await archiveParent('Include subcategories'))
+    await open('Groceries', true)
+  },
+}
+
+export const DeleteCategory: Story = {
+  render: () => <EditHarness categoryName="Groceries" />,
+  play: async ({ canvasElement }) => {
+    const body = await openDialog(canvasElement)
+    const editor = within(await body.findByRole('dialog', { name: 'Category' }))
+    const income = editor.getByRole('checkbox', { name: 'Income' })
+    const before = income.getAttribute('aria-checked')
+    await userEvent.click(income)
+    await waitFor(() =>
+      expect(income.getAttribute('aria-checked')).not.toBe(before)
+    )
+    const removalName = /Delete “Groceries”/
+    // The card re-creates its content under the confirmation.
+    const deleteFocused = () =>
+      waitFor(() => {
+        const card = body.getByRole('dialog', { name: 'Category' })
+        const button = within(card).getByRole('button', { name: 'Delete…' })
+        expect(button).toHaveFocus()
+        return button
+      })
+    await userEvent.click(editor.getByRole('button', { name: 'Delete…' }))
+    const cancelled = await body.findByRole('dialog', { name: removalName })
+    await userEvent.click(
+      within(cancelled).getByRole('button', { name: 'Cancel' })
+    )
+    await deleteFocused()
+    await userEvent.keyboard('{Enter}')
+    const escaped = await body.findByRole('dialog', { name: removalName })
+    await waitFor(() =>
+      expect(
+        within(escaped).getByRole('button', { name: 'Cancel' })
+      ).toHaveFocus()
+    )
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(await deleteFocused())
+    const removal = await body.findByRole('dialog', { name: removalName })
+    expect(
+      within(removal).getByRole('combobox', { name: /Replace with category/ })
+    ).toHaveTextContent('Food')
+    await userEvent.click(
+      within(removal).getByRole('button', { name: 'Clear selection' })
+    )
+    const [deleteButton, cancelButton] = within(removal).getAllByRole(
+      'button',
+      {
+        name: /^(Delete without replacement|Cancel)$/,
+      }
+    )
+    expect(deleteButton).toHaveAccessibleName('Delete without replacement')
+    expect(cancelButton).toHaveAccessibleName('Cancel')
+    await userEvent.click(deleteButton)
+    await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
+    expect(
+      within(canvasElement).getByLabelText('Stored name')
+    ).toBeEmptyDOMElement()
+  },
+}
+
+export const ReplacementForParent: Story = {
+  parameters: { app: { scenario: 'transaction-filters' } },
+  render: () => <EditHarness categoryName="Food" />,
+  play: async ({ canvasElement }) => {
+    const body = await openDialog(canvasElement)
+    const editor = within(await body.findByRole('dialog', { name: 'Category' }))
+    await userEvent.click(editor.getByRole('button', { name: 'Delete…' }))
+    const removal = within(
+      await body.findByRole('dialog', { name: 'Delete “Food”?' })
+    )
+    await userEvent.click(
+      removal.getByRole('combobox', { name: /Replace with category/ })
+    )
+    const list = within(await body.findByRole('listbox'))
+    expect(list.getByRole('option', { name: 'Groceries' })).toBeVisible()
+    expect(list.queryByRole('option', { name: 'Food' })).toBeNull()
+  },
 }

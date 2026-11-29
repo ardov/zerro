@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { useNavigate } from 'react-router-dom'
@@ -14,6 +15,8 @@ import { useTransactionDrawer } from './TransactionListDrawer'
 import { useEnvTransactionsDrawer } from './EnvTransactionsDrawer'
 import { useAppDispatch, useAppSelector } from '@/store'
 import { core } from '@/zerro-core/redux'
+import { hydrateReplica } from '@/store/data'
+import { makeStoryStore } from 'stories/fixtures/storyStore'
 
 const meta = {
   title: 'App/Transactions/Modal layers',
@@ -308,7 +311,7 @@ export const RecursivePairs: Story = {
         within(editor).getByRole('button', { name: 'More' })
       )
       await userEvent.click(
-        await body.findByRole('menuitem', { name: /^With the same place/ })
+        await body.findByRole('menuitem', { name: /^Transactions: Lidl/ })
       )
     }
     await openCounterparty(pageEditor)
@@ -386,10 +389,176 @@ export const RelatedLists: Story = {
     fireEvent.click(canvas.getByTestId('back'))
     await waitFor(() => expect(updated).not.toBeInTheDocument())
 
-    await openFromMenu(/^With the same category\s*4$/)
+    await openFromMenu(/^Category transactions\s*4$/)
     const category = await body.findByRole('dialog', { name: /Food/ })
     await within(category).findByText('Dinner groceries')
     await within(category).findByText('Lunch groceries')
+  },
+}
+
+export const FieldContextActions: Story = {
+  render: () => <Harness />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    const pageEditor = async () =>
+      within(await canvas.findByRole('region', { name: 'Transaction' }))
+    const addGroceries = async () => {
+      await userEvent.click(
+        (await pageEditor()).getByRole('combobox', { name: 'Add category' })
+      )
+      await userEvent.click(
+        await body.findByRole('option', { name: 'Groceries' })
+      )
+    }
+    await userEvent.click(canvas.getByText('Coffee'))
+    await addGroceries()
+    await userEvent.click(canvas.getByText('Lunch groceries'))
+    await addGroceries()
+    const editor = await pageEditor()
+    const chooseAction = async (
+      trigger: HTMLElement,
+      name: string,
+      index: number
+    ) => {
+      const { left, top } = trigger.getBoundingClientRect()
+      fireEvent.contextMenu(trigger, { clientX: left + 8, clientY: top + 8 })
+      const menu = within(await body.findByRole('menu'))
+      const item = menu.getByRole('menuitem', { name })
+      expect(menu.getAllByRole('menuitem')[index]).toBe(item)
+      await userEvent.click(item)
+    }
+    const close = async (name: string) => {
+      const surface = await body.findByRole('dialog', { name })
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(surface).not.toBeVisible())
+    }
+    const chip = () => editor.getByRole('combobox', { name: 'Groceries' })
+    await chooseAction(chip(), 'Edit category', 0)
+    const category = await body.findByRole('dialog', { name: 'Category' })
+    expect(within(category).getByRole('textbox', { name: 'Name' })).toHaveValue(
+      'Groceries'
+    )
+    await userEvent.click(
+      within(category).getByRole('button', { name: 'Delete…' })
+    )
+    const removal = await body.findByRole('dialog', {
+      name: 'Delete “Groceries”?',
+    })
+    await userEvent.click(
+      within(removal).getByRole('button', { name: 'Clear selection' })
+    )
+    await userEvent.click(
+      within(removal).getByRole('button', {
+        name: '2 transactions with this category',
+      })
+    )
+    const usage = await body.findByRole('dialog', { name: 'Groceries' })
+    await userEvent.click(await within(usage).findByText('Lunch groceries'))
+    const details = within(
+      await within(usage).findByRole('region', { name: 'Transaction' })
+    )
+    await chooseAction(
+      details.getByRole('combobox', { name: 'Food' }),
+      'Edit category',
+      0
+    )
+    const nested = await body.findByRole('dialog', { name: 'Category' })
+    expect(within(nested).getByRole('textbox', { name: 'Name' })).toHaveValue(
+      'Food'
+    )
+    await close('Category')
+    await userEvent.click(
+      details.getByRole('button', { name: 'Remove Groceries' })
+    )
+    const usageList = within(
+      within(usage).getByRole('region', { name: 'Groceries' })
+    )
+    await waitFor(() =>
+      expect(usageList.queryByText('Lunch groceries')).toBeNull()
+    )
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(
+      await usageList.findByRole('button', { name: 'Remove Groceries' })
+    )
+    await usageList.findByText('Dinner groceries')
+    await userEvent.click(usageList.getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(usage).not.toBeVisible())
+    const returned = await body.findByRole('dialog', {
+      name: 'Delete “Groceries”?',
+    })
+    expect(
+      within(returned).getByRole('combobox', { name: /Replace with category/ })
+    ).toHaveTextContent('No replacement')
+    await close('Delete “Groceries”?')
+    await close('Category')
+    await addGroceries()
+    await chooseAction(chip(), 'Category transactions', 1)
+    const groceries = await body.findByRole('dialog', { name: 'Groceries' })
+    await within(groceries).findByText('Lunch groceries')
+    expect(within(groceries).queryByText('Dinner groceries')).toBeNull()
+    await close('Groceries')
+
+    const account = () =>
+      editor.getByRole('combobox', { name: /Account HSBC USD/ })
+    await chooseAction(account(), 'Edit account', 0)
+    const settings = await body.findByRole('dialog', { name: 'Account' })
+    expect(within(settings).getByRole('textbox', { name: 'Name' })).toHaveValue(
+      'HSBC USD'
+    )
+    await close('Account')
+    await chooseAction(account(), 'Account transactions', 1)
+    const accountList = await body.findByRole('dialog', { name: 'HSBC USD' })
+    await within(accountList).findByText('Lunch elsewhere')
+    await close('HSBC USD')
+
+    await chooseAction(
+      editor.getByRole('combobox', { name: 'Place Lidl' }),
+      'Transactions: Lidl',
+      0
+    )
+    const place = await body.findByRole('dialog', { name: 'Lidl' })
+    await within(place).findByText('Dinner groceries')
+    expect(within(place).queryByText('Lunch elsewhere')).toBeNull()
+  },
+}
+
+/** Clearing the place removes its actions and choosing one brings them back.
+ * The field stays the same element, so focus stays on it both times. */
+export const PlaceKeepsFocusWhenActionsChange: Story = {
+  render: () => <Harness />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(canvas.getByText('Coffee'))
+    const editor = within(
+      await canvas.findByRole('region', { name: 'Transaction' })
+    )
+    const place = editor.getByRole('combobox', { name: 'Place Legacy café' })
+
+    await userEvent.click(editor.getByRole('button', { name: 'Leave empty' }))
+    await waitFor(() => expect(place).toHaveAccessibleName('Place'))
+    await waitFor(() => expect(place).toHaveFocus())
+    // With no actions the browser keeps its own menu and shortcut.
+    expect(fireEvent.contextMenu(place)).toBe(true)
+    expect(fireEvent.keyDown(place, { key: 'F10', shiftKey: true })).toBe(true)
+    expect(body.queryByRole('menu')).toBeNull()
+
+    await userEvent.keyboard('{Enter}')
+    const search = await body.findByRole('combobox', { name: 'Find or create' })
+    await userEvent.type(search, 'Lidl')
+    await waitFor(() => expect(search).toHaveAttribute('aria-activedescendant'))
+    await userEvent.keyboard('{Enter}')
+    await waitFor(() => expect(place).toHaveAccessibleName('Place Lidl'))
+    await waitFor(() => expect(place).toHaveFocus())
+
+    fireEvent.contextMenu(place)
+    const menu = within(await body.findByRole('menu'))
+    await waitFor(() =>
+      expect(
+        menu.getByRole('menuitem', { name: 'Transactions: Lidl' })
+      ).toBeVisible()
+    )
   },
 }
 
@@ -410,11 +579,28 @@ export const DebtorList: Story = {
     const editor = await canvas.findByRole('region', { name: 'Transaction' })
     await userEvent.click(within(editor).getByRole('button', { name: 'More' }))
     await userEvent.click(
-      await body.findByRole('menuitem', { name: /^With the same debtor\s*3$/ })
+      await body.findByRole('menuitem', { name: /^Transactions: Alex\s*2$/ })
     )
     const list = await body.findByRole('dialog', { name: 'Alex' })
-    await within(list).findByText('Alex euro loan')
-    expect(within(list).queryByText('Bob loan')).toBeNull()
+    await within(list).findByText('Salary')
+    expect(within(list).queryByText('Alex euro loan')).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(list).not.toBeInTheDocument())
+    await userEvent.click(canvas.getByText('Alex euro loan'))
+    fireEvent.contextMenu(
+      await within(editor).findByRole('combobox', {
+        name: 'Who owes, or is owed Alex',
+      })
+    )
+    await userEvent.click(
+      await body.findByRole('menuitem', { name: 'Search for “Alex”' })
+    )
+    const search = within(
+      await body.findByRole('dialog', { name: 'Search for “Alex”' })
+    )
+    await search.findByText('Alex euro loan')
+    expect(search.getByText('Salary')).toBeVisible()
+    expect(search.queryByText('Bob loan')).toBeNull()
   },
 }
 
@@ -564,7 +750,7 @@ export const RecreationBeforeChild: Story = {
     fireEvent.change(time, { target: { value: '13:37' } })
     await userEvent.click(within(details).getByRole('button', { name: 'More' }))
     await userEvent.click(
-      await body.findByRole('menuitem', { name: /^With the same place/ })
+      await body.findByRole('menuitem', { name: /^Transactions: Lidl/ })
     )
     const childList = await body.findByRole('dialog', { name: 'Lidl' })
     await within(childList).findByText('Lunch groceries')
@@ -869,7 +1055,7 @@ export const CoveredTransactionDisappears: Story = {
     const editor = await canvas.findByRole('region', { name: 'Transaction' })
     await userEvent.click(within(editor).getByRole('button', { name: 'More' }))
     await userEvent.click(
-      await body.findByRole('menuitem', { name: /^With the same place/ })
+      await body.findByRole('menuitem', { name: /^Transactions: Lidl/ })
     )
     const list = await body.findByRole('dialog', { name: 'Lidl' })
     await within(list).findByText('Lunch groceries')
@@ -978,7 +1164,7 @@ export const RestoredLegacyModalEntry: Story = {
     await expectPointerTarget(more)
     await userEvent.click(more)
     const action = await body.findByRole('menuitem', {
-      name: /^With the same place/,
+      name: /^Transactions: Lidl/,
     })
     await expectPointerTarget(action)
     await userEvent.click(action)
@@ -1037,6 +1223,54 @@ export const RestoredBudgetStackMobile: Story = {
   },
 }
 
+function DelayedReplica() {
+  const dispatch = useAppDispatch()
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const base = makeStoryStore('transaction-filters').getState().data.current
+      dispatch(hydrateReplica({ rootUserId: 1, base, outbox: [] }))
+    }, 400)
+    return () => clearTimeout(timer)
+  }, [dispatch])
+  return null
+}
+
+export const RestoredCategoryDuringReplicaLoad: Story = {
+  parameters: {
+    app: {
+      scenario: 'empty',
+      state: {
+        overlays: {
+          screens: {
+            transactionList: { title: 'Saved list' },
+            transactionDetails: {
+              ownerListId: 'transactionList',
+              content: { kind: 'transaction', id: 'lunch' },
+            },
+            envelopeEdit: 'tag#Food',
+          },
+        },
+      },
+    },
+  },
+  render: () => <DelayedReplica />,
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const category = await body.findByRole('dialog', { name: 'Category' })
+    expect(within(category).getByRole('textbox', { name: 'Name' })).toHaveValue(
+      'Food'
+    )
+    await userEvent.keyboard('{Escape}')
+    const list = await body.findByRole('dialog', { name: 'Saved list' })
+    const transaction = await within(list).findByRole('region', {
+      name: 'Transaction',
+    })
+    expect(
+      within(transaction).getByRole('textbox', { name: 'Comment' })
+    ).toHaveValue('Lunch groceries')
+  },
+}
+
 export const RestoredMissingTransaction: Story = {
   tags: ['check'],
   parameters: {
@@ -1085,7 +1319,7 @@ export const ExplicitListCloseRestoresOpener: Story = {
     const opener = within(editor).getByRole('button', { name: 'More' })
     await userEvent.click(opener)
     await userEvent.click(
-      await body.findByRole('menuitem', { name: /^With the same place/ })
+      await body.findByRole('menuitem', { name: /^Transactions: Lidl/ })
     )
     const list = await body.findByRole('dialog', { name: 'Lidl' })
     await userEvent.click(

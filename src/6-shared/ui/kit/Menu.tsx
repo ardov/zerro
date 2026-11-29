@@ -268,7 +268,8 @@ function ContextMenuTrigger(props: {
           }
         }}
         onKeyDown={event => {
-          if (nativeContextTarget(event.target)) return
+          // A disabled area leaves the shortcut to the browser.
+          if (disabled || nativeContextTarget(event.target)) return
           if (
             event.key === 'ContextMenu' ||
             (event.shiftKey && event.key === 'F10')
