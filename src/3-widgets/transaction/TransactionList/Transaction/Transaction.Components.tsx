@@ -114,17 +114,23 @@ export const Tags: FC<TrElementProps> = ({ tr, trType, ...rest }) => {
 }
 
 export const Amounts: FC<TrElementProps> = ({ tr, trType, ...rest }) => {
+  const instruments = core.instruments.useAll()
+  const { opIncomeInstrument, opOutcomeInstrument } = tr
+  const hasOriginalIncome =
+    !!opIncomeInstrument && !!instruments[opIncomeInstrument]
+  const hasOriginalOutcome =
+    !!opOutcomeInstrument && !!instruments[opOutcomeInstrument]
   switch (trType) {
     case 'outcome':
     case 'outcomeDebt':
       return (
         <AmountsWrapper type="outcome" {...rest}>
-          {!!tr.opOutcome && !!tr.opOutcomeInstrument && (
+          {!!tr.opOutcome && hasOriginalOutcome && (
             <Tooltip
               content={
                 <ExchangeRate
                   sum1={tr.opOutcome}
-                  inst1={tr.opOutcomeInstrument}
+                  inst1={opOutcomeInstrument}
                   sum2={tr.outcome}
                   inst2={tr.outcomeInstrument}
                 />
@@ -134,7 +140,7 @@ export const Amounts: FC<TrElementProps> = ({ tr, trType, ...rest }) => {
               <span className="text-body-sm text-ui-secondary">
                 <SmartAmount
                   value={tr.opOutcome}
-                  instrument={tr.opOutcomeInstrument}
+                  instrument={opOutcomeInstrument}
                   decimals="ifAny"
                 />
               </span>
@@ -147,12 +153,12 @@ export const Amounts: FC<TrElementProps> = ({ tr, trType, ...rest }) => {
     case 'incomeDebt':
       return (
         <AmountsWrapper type="income" {...rest}>
-          {!!tr.opIncome && !!tr.opIncomeInstrument && (
+          {!!tr.opIncome && hasOriginalIncome && (
             <Tooltip
               content={
                 <ExchangeRate
                   sum1={tr.opIncome}
-                  inst1={tr.opIncomeInstrument}
+                  inst1={opIncomeInstrument}
                   sum2={tr.income}
                   inst2={tr.incomeInstrument}
                 />
@@ -162,7 +168,7 @@ export const Amounts: FC<TrElementProps> = ({ tr, trType, ...rest }) => {
               <span className="text-body-sm text-ui-secondary">
                 <SmartAmount
                   value={tr.opIncome}
-                  instrument={tr.opIncomeInstrument}
+                  instrument={opIncomeInstrument}
                   decimals="ifAny"
                   sign
                 />

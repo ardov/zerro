@@ -38,10 +38,23 @@ type TZmAdapter<ZmType, ClientType> = {
 const unixToMs = (seconds: TUnixTime): TMsTime => seconds * 1000
 const msToUnix = (date: TMsTime): TUnixTime => Math.round(date / 1000)
 
+function convertTimestamps<K extends string, T extends Record<K, number>>(
+  row: T,
+  convert: (value: number) => number,
+  ...fields: K[]
+): T {
+  const copy = { ...row }
+  const timestamps: Record<K, number> = copy
+  for (const field of fields) {
+    if (Object.hasOwn(row, field)) timestamps[field] = convert(row[field])
+  }
+  return copy
+}
+
 const changedToMs = <T extends { changed: TUnixTime }>(el: T): T =>
-  ({ ...el, changed: unixToMs(el.changed) }) as T
+  convertTimestamps(el, unixToMs, 'changed')
 const changedToUnix = <T extends { changed: TMsTime }>(el: T): T =>
-  ({ ...el, changed: msToUnix(el.changed) }) as T
+  convertTimestamps(el, msToUnix, 'changed')
 
 const changedAdapter = { toClient: changedToMs, toServer: changedToUnix }
 
@@ -52,8 +65,8 @@ const convertCountry: TZmAdapter<TZmCountry, TCountry> = {
 }
 const convertCompany: TZmAdapter<TZmCompany, TCompany> = changedAdapter
 const convertUser: TZmAdapter<TZmUser, TUser> = {
-  toClient: el => changedToMs({ ...el, paidTill: unixToMs(el.paidTill) }),
-  toServer: el => changedToUnix({ ...el, paidTill: msToUnix(el.paidTill) }),
+  toClient: el => convertTimestamps(el, unixToMs, 'changed', 'paidTill'),
+  toServer: el => convertTimestamps(el, msToUnix, 'changed', 'paidTill'),
 }
 const convertMerchant: TZmAdapter<TZmMerchant, TMerchant> = changedAdapter
 const convertAccount: TZmAdapter<TZmAccount, TAccount> = changedAdapter
@@ -70,8 +83,8 @@ const convertReminder: TZmAdapter<TZmReminder, TReminder> = changedAdapter
 const convertReminderMarker: TZmAdapter<TZmReminderMarker, TReminderMarker> =
   changedAdapter
 const convertTransaction: TZmAdapter<TZmTransaction, TTransaction> = {
-  toClient: el => changedToMs({ ...el, created: unixToMs(el.created) }),
-  toServer: el => changedToUnix({ ...el, created: msToUnix(el.created) }),
+  toClient: el => convertTimestamps(el, unixToMs, 'changed', 'created'),
+  toServer: el => convertTimestamps(el, msToUnix, 'changed', 'created'),
 }
 const convertDeletion: TZmAdapter<TZmDeletionObject, TDeletionObject> = {
   toClient: el => ({ ...el, stamp: unixToMs(el.stamp) }),

@@ -7,8 +7,10 @@ import {
   makeAccount,
   makeInstrument,
   makeStore,
+  makeTransaction,
   makeUser,
 } from '@/zerro-core/support/testing/zenmoneyTestData'
+import { beginPush, replayOutbox } from '@/zerro-core/replica'
 import type { TDataStore } from '@/6-shared/types'
 import { createReplicaStorage, type ReplicaStorage } from './replicaStorage'
 
@@ -38,6 +40,46 @@ describe('ReplicaStorage', () => {
     await expect(createReplicaStorage(dbName).loadCurrent()).rejects.toThrow(
       /instrument.*references a missing entity/
     )
+  })
+
+  it('opens a saved expense with an unknown original currency and syncs a comment edit', async () => {
+    const dbName = uniqueDatabaseName()
+    const storage = createReplicaStorage(dbName)
+    const snapshot = validSnapshot(100, 'Cash')
+    const original = { opOutcome: 3.25, opOutcomeInstrument: 12265 }
+    snapshot.transaction.expense = makeTransaction({
+      id: 'expense',
+      user: 7,
+      outcome: 7,
+      incomeAccount: 'cash',
+      outcomeAccount: 'cash',
+      ...original,
+    })
+    await seedReplica(storage, snapshot)
+
+    const reader = createReplicaStorage(dbName)
+    await expect(reader.loadCurrent()).resolves.toMatchObject({
+      base: { transaction: { expense: original } },
+      outbox: { status: 'ready', commands: [] },
+    })
+
+    const edit = { id: 'expense', comment: 'Edited offline' }
+    await reader.saveOutbox(7, [
+      { issuedAt: 123, operations: testOperations({ transaction: [edit] }) },
+    ])
+    const reloaded = await createReplicaStorage(dbName).loadCurrent()
+    if (reloaded?.outbox.status !== 'ready')
+      throw new Error('Outbox did not load')
+    const outbox = reloaded.outbox.commands
+    expect(
+      replayOutbox(reloaded.base, outbox).transaction.expense
+    ).toMatchObject({
+      ...original,
+      ...edit,
+    })
+    expect(
+      beginPush({ base: reloaded.base, outbox }, 200)?.request.transaction
+    ).toMatchObject([{ ...original, ...edit }])
   })
 
   it('quarantines an old command envelope without overwriting its stored data', async () => {

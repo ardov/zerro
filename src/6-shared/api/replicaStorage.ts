@@ -9,6 +9,7 @@ import {
   parseCommandOutbox,
   replayOutbox,
   replayJournalEntries,
+  reportableRecoveryReason,
   validateDataStore,
   type TCommand,
   type TJournalEntry,
@@ -84,7 +85,9 @@ interface ZerroReplicaDB extends DBSchema {
 }
 
 export type ReplicaStorage = {
-  loadCurrent(): Promise<TLoadedReplica | null>
+  loadCurrent(
+    inspectBase?: (store: TDataStore) => void
+  ): Promise<TLoadedReplica | null>
   loadOutboxForRecovery(): Promise<TRecoveryReplica | null>
   commitCanonical(commit: TCanonicalCommit): Promise<void>
   saveOutbox(rootUserId: number, outbox: TCommand[]): Promise<void>
@@ -126,7 +129,7 @@ export function createReplicaStorage(
     }))
 
   return {
-    async loadCurrent() {
+    async loadCurrent(inspectBase) {
       return measureStorageOperation('loadCurrent', async metrics => {
         const db = await getDatabase()
         const replica = await getSoleReplica(db)
@@ -162,6 +165,7 @@ export function createReplicaStorage(
         // The manifest cursor, not the last entry, is the accepted position:
         // a cursor-only pull advances it without writing an entry to replay.
         const base = { ...replayed, serverTimestamp: replica.serverTimestamp }
+        inspectBase?.(base)
         assertValid(base)
 
         return {
@@ -330,7 +334,9 @@ export function createReplicaStorage(
         metrics.entriesRead = entries.length
         metrics.bytesRead = sumEntryBytes(entries)
         const state = replayJournalEntries(entries)
-        assertValid(state)
+        const validation = validateDataStore(state)
+        if (!validation.ok)
+          throw new Error(reportableRecoveryReason(validation.reason))
         return state
       })
     },

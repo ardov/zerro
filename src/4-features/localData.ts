@@ -1,8 +1,5 @@
 import type { AppThunk } from '@/store'
-import {
-  captureError,
-  captureMerchantUserWarnings,
-} from '@/6-shared/diagnostics'
+import { captureError, captureDataWarnings } from '@/6-shared/diagnostics'
 import {
   clearPersistedLocalData,
   compactPersistedReplica,
@@ -19,14 +16,19 @@ import {
   replicaStorage,
   type TRecoveryReplica,
 } from '@/6-shared/api/replicaStorage'
-import { getRootUserId, validateDataStore } from '@/zerro-core/replica'
+import {
+  getRootUserId,
+  reportableRecoveryReason,
+  validateDataStore,
+} from '@/zerro-core/replica'
 
 export const loadLocalData = (): AppThunk => async dispatch => {
   // Only hydration decides whether recovery is necessary. Compaction failure must not trigger a full reload.
   try {
-    const loaded = await replicaStorage.loadCurrent()
+    const loaded = await replicaStorage.loadCurrent(base =>
+      captureDataWarnings(base, 'local')
+    )
     if (!loaded) return
-    captureMerchantUserWarnings(loaded.base, 'local')
     if (loaded.outbox.status === 'corrupt') {
       reportLocalRecovery('outbox', loaded.outbox.reason)
       dispatch(
@@ -49,7 +51,7 @@ export const loadLocalData = (): AppThunk => async dispatch => {
     const reason = error instanceof Error ? error.message : String(error)
     console.warn('[journal-recovery]', {
       source: 'indexeddb-journal',
-      reason,
+      reason: reportableRecoveryReason(reason),
     })
     reportLocalRecovery('journal', reason)
     let recovery: TRecoveryReplica | null
@@ -126,5 +128,9 @@ export const discardCorruptOutbox =
 
 function reportLocalRecovery(kind: 'journal' | 'outbox', reason: string) {
   // Send the diagnostic only, never the snapshot or queued commands.
-  captureError(new Error(`Local ${kind} recovery required: ${reason}`))
+  captureError(
+    new Error(
+      `Local ${kind} recovery required: ${reportableRecoveryReason(reason)}`
+    )
+  )
 }

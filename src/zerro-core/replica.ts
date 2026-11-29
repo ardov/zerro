@@ -26,6 +26,9 @@ export { applyPatch } from './internal/domain/zenmoney/model/applyPatch'
 
 export {
   eachReferenceIssue,
+  dataValueType,
+  referencesFrom,
+  reportableRecoveryReason,
   entityCleanupOrder,
   entityProgressOrder,
   entityUpsertOrder,

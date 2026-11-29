@@ -1,5 +1,5 @@
 import { AccountType } from '../entities/accounts'
-import { eachReferenceIssue } from './entityGraph'
+import { eachReferenceIssue, withRowDetails } from './entityGraph'
 import { dataEntityKeys, type TDataStore } from './store'
 
 export const dataStoreValidatorVersion = 3 as const
@@ -63,14 +63,21 @@ function validateShape(store: TDataStore): void {
   dataEntityKeys.forEach(object => {
     const entities = store[object]
     if (!isRecord(entities)) fail(`${object} is invalid`)
-    Object.entries(entities).forEach(([key, entity]) => {
-      if (!isRecord(entity)) fail(`${object}.${key} is invalid`)
+    Object.entries(entities).forEach(([key, entity], index) => {
+      if (!isRecord(entity))
+        fail(withRowDetails(`${object}[${index}] is invalid`, key))
       if (
         (typeof entity.id !== 'string' && typeof entity.id !== 'number') ||
         (typeof entity.id === 'number' && !Number.isFinite(entity.id)) ||
         String(entity.id) !== key
       ) {
-        fail(`${object}.${key}.id is invalid`)
+        fail(
+          withRowDetails(
+            `${object}[${index}].id is invalid`,
+            entity.id,
+            `key=${JSON.stringify(key)}`
+          )
+        )
       }
     })
   })
@@ -83,7 +90,7 @@ function validateTagCycles(tags: TIdMap): void {
   const visited = new Set<string>()
   const visit = (id: string): void => {
     if (visited.has(id)) return
-    if (visiting.has(id)) fail(`tag parent cycle includes ${id}`)
+    if (visiting.has(id)) fail(withRowDetails('tag parent cycle', id))
     visiting.add(id)
     const parent = (tags[id] as { parent?: unknown } | undefined)?.parent
     if (typeof parent === 'string') visit(parent)

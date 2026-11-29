@@ -836,12 +836,18 @@ const FieldGroup: FC<{ children: ReactNode; className?: string }> = ({
 }) => <div className={cn('flex flex-col gap-0.5', className)}>{children}</div>
 
 const OriginalAmount: FC<{ tr: TTransaction }> = ({ tr }) => {
+  const instruments = core.instruments.useAll()
   const type = core.transactions.getType(tr)
   const original = type === 'income' ? tr.opIncome : tr.opOutcome
   const instrument =
     type === 'income' ? tr.opIncomeInstrument : tr.opOutcomeInstrument
 
-  if (!original || !instrument || (type !== 'income' && type !== 'outcome')) {
+  if (
+    !original ||
+    !instrument ||
+    !instruments[instrument] ||
+    (type !== 'income' && type !== 'outcome')
+  ) {
     return null
   }
 

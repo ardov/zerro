@@ -10,6 +10,7 @@ import {
   makeUser,
 } from '../../../../support/testing/zenmoneyTestData'
 import { AccountType } from '../entities/accounts'
+import { reportableRecoveryReason } from './entityGraph'
 import { validateDataStore } from './validateStore'
 
 describe('validateDataStore', () => {
@@ -102,10 +103,10 @@ describe('validateDataStore', () => {
       },
     })
 
-    expect(validateDataStore(store)).toMatchObject({
-      ok: false,
-      reason: expect.stringContaining('tag parent cycle'),
-    })
+    const cycle = validateDataStore(store)
+    if (cycle.ok) throw new Error('Expected tag cycle')
+    expect(cycle.reason).toContain('row.id="a"')
+    expect(reportableRecoveryReason(cycle.reason)).toBe('tag parent cycle')
 
     expect(
       validateDataStore({
@@ -123,6 +124,80 @@ describe('validateDataStore', () => {
     ).toMatchObject({
       ok: false,
       reason: expect.stringContaining('account[1].instrument'),
+    })
+  })
+
+  it.each([
+    {
+      tag: ['known', 'missing-tag'],
+      summary: 'transaction[0].tag[1] references a missing entity',
+      detail: 'tag[1]="missing-tag", target=tag.id',
+    },
+    {
+      tag: { comment: 'private row contents' },
+      summary: 'transaction[0].tag has type object (expected array)',
+      detail: 'tag=<object>, target=tag.id[]',
+    },
+  ])(
+    'identifies the source row and expected target for $detail',
+    ({ tag, summary, detail }) => {
+      const store = makeStore({
+        instrument: { 1: makeInstrument({ id: 1 }) },
+        user: {
+          1: makeUser({ id: 1, parent: null, currency: 1, country: null }),
+        },
+        account: { debt: makeAccount({ id: 'debt', type: AccountType.Debt }) },
+        tag: { known: makeTag({ id: 'known' }) },
+        transaction: {
+          purchase: makeTransaction({
+            id: 'purchase',
+            incomeAccount: 'debt',
+            outcomeAccount: 'debt',
+            tag: tag as string[],
+          }),
+        },
+      })
+      const result = validateDataStore(store)
+      expect(result).toEqual({
+        ok: false,
+        reason: `${summary} (row.id="purchase", ${detail})`,
+      })
+    }
+  )
+
+  it.each([
+    [null, 'transaction[0] is invalid'],
+    [{ id: 'private-row' }, 'transaction[0].id is invalid'],
+  ] as const)('keeps record keys local for %j', (row, summary) => {
+    const result = validateDataStore(
+      makeStore({
+        transaction: { 'private-key': row as never },
+      })
+    )
+    if (result.ok) throw new Error('Expected invalid transaction')
+    expect(result.reason).toContain('private-key')
+    expect(reportableRecoveryReason(result.reason)).toBe(summary)
+  })
+
+  it('accepts a stringified currency ID only when the currency exists', () => {
+    const store = makeStore({
+      instrument: { 1: makeInstrument({ id: 1 }) },
+      user: {
+        1: makeUser({
+          id: 1,
+          parent: null,
+          currency: '1' as never,
+          country: null,
+        }),
+      },
+      account: { debt: makeAccount({ id: 'debt', type: AccountType.Debt }) },
+    })
+    expect(validateDataStore(store)).toEqual({ ok: true })
+    store.user[1].currency = 'missing-id' as never
+    expect(validateDataStore(store)).toEqual({
+      ok: false,
+      reason:
+        'user[0].currency has type string (expected number) (row.id=1, currency="missing-id", target=instrument.id)',
     })
   })
 

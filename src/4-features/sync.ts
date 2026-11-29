@@ -1,10 +1,7 @@
 import { getSyncCursor } from '@/store/data/selectors'
 import { getToken } from '@/store/token'
 import { track } from '@/6-shared/analytics'
-import {
-  captureError,
-  captureMerchantUserWarnings,
-} from '@/6-shared/diagnostics'
+import { captureError, captureDataWarnings } from '@/6-shared/diagnostics'
 import {
   syncFinished,
   syncStarted,
@@ -26,6 +23,8 @@ import { zmPreferenceStorage } from '@/6-shared/api/zmPreferenceStorage'
 import { refreshSelectedHistoryPoint } from '@/store/history'
 import {
   beginPush,
+  applyPatch,
+  reportableRecoveryReason,
   DEFAULT_PUSH_MAX_BYTES,
   drivePush,
   type TPushDriverPorts,
@@ -33,6 +32,8 @@ import {
   type TPushOutcome,
   type TPushProgressRow,
 } from '@/zerro-core/replica'
+
+import { createEmptyDataStore } from '@/zerro-core/headless'
 
 type TSyncRuntime = {
   now?: () => number
@@ -189,8 +190,9 @@ function pushPorts(
       }
     },
     commit: async ({ accepted }) => {
+      const previous = getState().data.base
       dispatch(applyPushChunk(accepted))
-      captureMerchantUserWarnings(getState().data.base, 'push')
+      captureDataWarnings(getState().data.base, 'push', previous)
       await waitForPersistedReplica()
       if (getState().data.persistenceWarning) {
         // The server already accepted this chunk. Retrying can resend confirmed work; surface the persistence warning instead.
@@ -265,21 +267,28 @@ function exchangeWithoutPush(
         dispatch(syncFinished(failedResult(now(runtime), response.error)))
         return
       }
+      const previous = getState().data.base
       dispatch(
         applyServerPatch({
           ...response.data,
           ...(fullReload ? { fullReload: true } : {}),
         })
       )
-      captureMerchantUserWarnings(
-        getState().data.base,
-        fullReload ? 'full-reload' : 'pull'
-      )
       const {
+        base,
         journalRecoveryRequired,
         journalRecoveryReason,
         outboxRecoveryReason,
       } = getState().data
+      if (fullReload) {
+        // The reducer preserves the accepted base when it rejects the incoming checkpoint.
+        const observed = journalRecoveryReason
+          ? applyPatch(createEmptyDataStore(), response.data)
+          : base
+        captureDataWarnings(observed, 'full-reload')
+      } else {
+        captureDataWarnings(base, 'pull', previous)
+      }
       if (
         fullReload &&
         (journalRecoveryRequired || outboxRecoveryReason !== null)
@@ -290,7 +299,9 @@ function exchangeWithoutPush(
           journalRecoveryReason ??
           'Recovery is still required'
         captureError(
-          new Error(`Full reload ${kind} recovery required: ${reason}`)
+          new Error(
+            `Full reload ${kind} recovery required: ${reportableRecoveryReason(reason)}`
+          )
         )
         dispatch(syncFinished(failedResult(now(runtime), reason)))
         return

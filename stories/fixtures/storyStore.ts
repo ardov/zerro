@@ -329,7 +329,8 @@ export function makeStoryStore(scenario: StoryScenario = 'demo') {
           data: {
             ...demoState.data,
             journalRecoveryRequired: true,
-            journalRecoveryReason: 'Storybook recovery fixture',
+            journalRecoveryReason:
+              'transaction[12].opOutcomeInstrument references a missing entity (row.id="f65dd425-c126-4670-bf56-8b50bb4198da", opOutcomeInstrument=999, target=instrument.id)',
           },
         }
       case 'persistence-warning':

@@ -513,6 +513,30 @@ describe('importBackup', () => {
     },
   })
 
+  it('restores original amounts when their currency IDs are absent from the dictionary', () => {
+    const original = { opOutcome: 3.25, opOutcomeInstrument: 12265 }
+    const text = toBackupFile({
+      ...backup,
+      transaction: { tr: { ...backup.transaction.tr, ...original } },
+    })
+    const parsed = parseFullBackup(text)
+    const current = parseFullBackup(toBackupFile(drifted))
+    if (!parsed.ok || !current.ok) throw new Error('Backup did not parse')
+    expect(parsed.warnings).toEqual([])
+
+    const runner = makeThunkRunner(makeTestRootState(current.store))
+    expect(runner.dispatch(previewBackup(parsed.store)).transaction).toEqual({
+      created: 0,
+      updated: 1,
+      removed: 1,
+    })
+    expect(runner.dispatch(importBackup(parsed.store))).toEqual({
+      ok: true,
+      applied: true,
+    })
+    expect(runner.state().data.current.transaction.tr).toMatchObject(original)
+  })
+
   it('previews the change without writing anything', () => {
     const runner = makeThunkRunner(makeTestRootState(drifted))
 
