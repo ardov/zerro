@@ -48,6 +48,16 @@ export function isZerroDataAccount(row: object): boolean {
   return (row as { title?: unknown }).title === ZERRO_DATA_ACCOUNT_NAME
 }
 
+export function canEditAccount<T extends Pick<TAccount, 'type' | 'title'>>(
+  account: T | undefined
+): account is T {
+  return (
+    !!account &&
+    account.type !== AccountType.Debt &&
+    !isZerroDataAccount(account)
+  )
+}
+
 export function getZerroInBudgetAccountIds(
   accounts: ById<TAccount>
 ): TAccountId[] {
@@ -58,10 +68,7 @@ export function getZerroInBudgetAccountIds(
 
 export function getZerroSavingAccounts(accounts: ById<TAccount>): TAccount[] {
   return getAccountList(accounts).filter(
-    account =>
-      !isZerroInBudgetAccount(account) &&
-      account.type !== AccountType.Debt &&
-      !isZerroDataAccount(account)
+    account => !isZerroInBudgetAccount(account) && canEditAccount(account)
   )
 }
 

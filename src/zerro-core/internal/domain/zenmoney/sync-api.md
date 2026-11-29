@@ -170,8 +170,13 @@ omission defaults are separate from the defaults supplied by Core factories.
 Account writes reject `balanceCorrectionType: null`; omitting the field is
 not equivalent to sending null. The observed server default on omission is
 `request`. For locally created accounts, Zerro supplies `disabled` when
-correction is off and `request` when it is on. Explicit values in existing
-snapshots remain unchanged.
+correction is off and `request` when it is on. Explicit values in snapshots
+and commands remain unchanged. A null mode stays null in the replica, and
+commands, including the remainder of a partially sent push, carry only the
+fields the user changed. Because pushes send whole rows, the outgoing
+transport fills a null mode from the final row's `enableCorrection`:
+`request` when it is on, `disabled` when it is off. A mode that reaches the
+replica from the server after the command was queued is sent unchanged.
 
 Zerro supplies both reminder income/outcome amounts explicitly.
 

@@ -409,7 +409,12 @@ describe('predicted balances across the replica pipeline', () => {
   })
 
   it('sends a changed startBalance but not the balance it implies', () => {
-    const account = makeAccount({ id: 'acc', startBalance: 50, balance: 90 })
+    const account = makeAccount({
+      id: 'acc',
+      startBalance: 50,
+      balance: 90,
+      balanceCorrectionType: 'disabled',
+    })
     const base = makeSnapshot({ account: { acc: account } })
     const command = prepareCommand(
       base,

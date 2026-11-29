@@ -93,8 +93,25 @@ export function compileCreatePosting(
   input: TCreatePostingInput,
   ctx: TCoreContext
 ): TCompiled<TCreateTransactionReceipt> {
+  const { transaction, merchant } = preparePosting(data, input, ctx)
+  return {
+    operations: [
+      ...(merchant
+        ? [{ type: 'merchant.create' as const, value: merchant }]
+        : []),
+      { type: 'transaction.create', value: transaction },
+    ],
+    receipt: { transactionId: transaction.id },
+  }
+}
+
+export function preparePosting(
+  data: TCreateTransactionData,
+  input: TCreatePostingInput,
+  ctx: TCoreContext
+) {
   const merchant = resolveMerchant(data, input.merchant, ctx)
-  const compiled = compileCreateTransaction(
+  const transaction = prepareTransaction(
     data,
     {
       mode: 'posting',
@@ -103,16 +120,7 @@ export function compileCreatePosting(
     },
     ctx
   )
-  return {
-    ...compiled,
-    operations: [
-      ...(merchant?.patch.merchant ?? []).map(value => ({
-        type: 'merchant.create' as const,
-        value,
-      })),
-      ...compiled.operations,
-    ],
-  }
+  return { transaction, merchant: merchant?.patch.merchant?.[0] }
 }
 
 export function compileCreateTransfer(
@@ -120,7 +128,11 @@ export function compileCreateTransfer(
   input: TCreateTransferInput,
   ctx: TCoreContext
 ): TCompiled<TCreateTransactionReceipt> {
-  return compileCreateTransaction(data, { mode: 'transfer', input }, ctx)
+  const transaction = prepareTransaction(data, { mode: 'transfer', input }, ctx)
+  return {
+    operations: [{ type: 'transaction.create', value: transaction }],
+    receipt: { transactionId: transaction.id },
+  }
 }
 
 type TResolvedCreateInput =
@@ -131,11 +143,11 @@ type TResolvedCreateInput =
     }
   | { mode: 'transfer'; input: TCreateTransferInput }
 
-function compileCreateTransaction(
+function prepareTransaction(
   data: TCreateTransactionData,
   resolved: TResolvedCreateInput,
   ctx: TCoreContext
-): TCompiled<TCreateTransactionReceipt> {
+): TTransactionPatch {
   const user = getRootUser(data.user)
   if (!user) throw new Error('Cannot create transaction without root user')
 
@@ -243,12 +255,7 @@ function compileCreateTransaction(
     )
   }
 
-  return {
-    operations: [
-      { type: 'transaction.create', value: toCreationPatch(transaction) },
-    ],
-    receipt: { transactionId: transaction.id },
-  }
+  return toCreationPatch(transaction)
 }
 
 function resolveMerchant(

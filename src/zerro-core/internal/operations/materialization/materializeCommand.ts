@@ -4,6 +4,12 @@ import {
   isEntityOperation,
   validateEntityOperation,
 } from '../../domain/zenmoney/operations'
+import {
+  isSettingsOperation,
+  validateSettingsOperation,
+} from '../../domain/zenmoney/settingsOperations'
+import { categoryRemovalPatch } from '../../domain/zenmoney/categorySettings'
+import { openingAdjustmentPatch } from '../../domain/zenmoney/openingBalance'
 import { parseZerroOperation } from '../../domain/zerro/operations/types'
 import { materializeZerro } from './materializeZerro'
 import type { TOperation } from '../../../types'
@@ -43,6 +49,7 @@ import {
 } from '../../domain/zenmoney'
 
 import { predictAccountBalances } from './predictBalances'
+import { predictAccountCurrencies } from './predictAccountCurrencies'
 import { predictDeletionCascades } from './predictDeletionCascades'
 
 export { intentPatchKeys } from '../../domain/zenmoney'
@@ -152,6 +159,28 @@ const entityRegistry = [
   },
 ] as const satisfies readonly TEntityRow[]
 
+/** Validates an operation of any kind, whether compiled now or read back from
+ * the outbox. A Zerro operation comes back in its parsed form. */
+export function parseOperation(value: unknown): TOperation {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    Array.isArray(value) ||
+    typeof (value as { type?: unknown }).type !== 'string'
+  )
+    throw new Error('Invalid operation')
+  const operation = value as { type: string }
+  if (isEntityOperation(operation)) {
+    validateEntityOperation(operation)
+    return operation
+  }
+  if (isSettingsOperation(operation)) {
+    validateSettingsOperation(operation)
+    return operation
+  }
+  return parseZerroOperation(operation)
+}
+
 export function prepareCommand(
   snapshot: TDataStore,
   operations: readonly TOperation[],
@@ -164,32 +193,32 @@ export function prepareCommand(
   const copied = new Set<string>()
   const prepared: TOperation[] = []
   for (const input of operations) {
-    let operation: TOperation
-    if (isEntityOperation(input)) {
-      validateEntityOperation(input)
-      if (input.type === 'entity.delete') operation = { ...input }
+    const parsed = parseOperation(input)
+    let operation = parsed
+    if (isEntityOperation(parsed)) {
+      if (parsed.type === 'entity.delete') operation = { ...parsed }
       else {
-        const target = entityOperationTarget(input)
+        const target = entityOperationTarget(parsed)
         const row = entityRegistry.find(row => row.key === target.key)!
         const existing = current[target.key][target.id as never]
         const value =
-          input.type.endsWith('.patch') && !existing
+          parsed.type.endsWith('.patch') && !existing
             ? pickFields(
-                input.value as TEntity,
+                parsed.value as TEntity,
                 ['id', ...row.writableFields].filter(
-                  field => field in input.value
+                  field => field in parsed.value
                 )
               )
             : compileEntityIntents(
                 current,
                 row,
-                [input.value as TEntity],
+                [parsed.value as TEntity],
                 issuedAt
               )[0]
         if (!value) continue
-        operation = { ...input, value } as TOperation
+        operation = { ...parsed, value } as TOperation
       }
-    } else operation = parseZerroOperation(input)
+    }
     prepared.push(operation)
     const target = isEntityOperation(operation)
       ? entityOperationTarget(operation)
@@ -202,7 +231,7 @@ export function prepareCommand(
       continue
     const intent = isEntityOperation(operation)
       ? entityOperationPatch(operation)
-      : materializeZerro(current, operation, issuedAt)
+      : expandOperation(current, operation, issuedAt)
     const patch = materializeIntentPatch(current, intent, issuedAt)
     const copyMap = (key: keyof TDataStore) => {
       if (copied.has(key)) return
@@ -273,7 +302,7 @@ function materializeOperations(
   for (const operation of command.operations) {
     if (!isEntityOperation(operation)) {
       flush()
-      apply(materializeZerro(current, operation, command.issuedAt))
+      apply(expandOperation(current, operation, command.issuedAt))
       continue
     }
     const target = entityOperationTarget(operation)
@@ -296,13 +325,31 @@ function materializeOperations(
   return result
 }
 
-/** Run purge before balance prediction so balances see the surviving rows. Neither effect is sent as intent. */
+function expandOperation(
+  current: TDataStore,
+  operation: Exclude<
+    TOperation,
+    { type: 'entity.delete' } | { value: unknown }
+  >,
+  issuedAt: number
+): TIntentPatch {
+  switch (operation.type) {
+    case 'category.remove':
+      return categoryRemovalPatch(current, operation.id, operation.replacement)
+    case 'account.adjustOpeningBalance':
+      return openingAdjustmentPatch(current, operation)
+    default:
+      return materializeZerro(current, operation, issuedAt)
+  }
+}
+
+/** Run purge before balance prediction so balances see the surviving rows. */
 function withPredictedEffects(
   snapshot: TDataStore,
   patch: TNormalizedPatch,
   changedAt: TMsTime
 ): TNormalizedPatch {
-  return predictAccountBalances(
+  const withBalances = predictAccountBalances(
     snapshot,
     predictDeletionCascades(
       snapshot,
@@ -310,6 +357,7 @@ function withPredictedEffects(
       changedAt
     )
   )
+  return predictAccountCurrencies(snapshot, withBalances)
 }
 
 /** Predict a local purge for amounts that store as zero. Send the primary amount write; a deletion entry would only soft-delete. */

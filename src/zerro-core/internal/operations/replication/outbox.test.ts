@@ -187,6 +187,7 @@ describe('outbox operations', () => {
           changed: 5000,
           title: 'Cash',
           inBalance: false,
+          enableCorrection: true,
         }),
       },
     })
@@ -195,12 +196,16 @@ describe('outbox operations', () => {
       makeCommand(20, { account: [{ id: 'cash', inBalance: true }] }),
     ]
 
+    expect(
+      replayOutbox(base, commands).account.cash.balanceCorrectionType
+    ).toBeNull()
     expect(buildOutboxTransport(base, commands, 100)).toEqual({
       account: [
         {
           ...base.account.cash,
           title: 'Wallet',
           inBalance: true,
+          balanceCorrectionType: 'request',
           changed: 7000,
         },
       ],

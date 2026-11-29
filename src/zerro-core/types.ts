@@ -1,4 +1,5 @@
 import type { TEntityOperation } from './internal/domain/zenmoney/operations'
+import type { TSettingsOperation } from './internal/domain/zenmoney/settingsOperations'
 import type { TZerroOperation } from './internal/domain/zerro/operations/types'
 
 export type {
@@ -8,7 +9,7 @@ export type {
   TIntentPatch,
 } from './internal/domain/zenmoney/model/store'
 
-export type TOperation = TEntityOperation | TZerroOperation
+export type TOperation = TEntityOperation | TSettingsOperation | TZerroOperation
 
 export type TCoreContext = {
   now: () => number

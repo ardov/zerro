@@ -16,3 +16,10 @@ export function usePopulated() {
   const { i18n } = useTranslation()
   return populatedTags(useAppSelector(selectAll), i18n.language)
 }
+
+export {
+  archiveCategory as archive,
+  patchCategoryUsage as setUsage,
+  removeCategory as remove,
+} from './entitySettings'
+export { transactionsUsingCategory } from '../../internal/domain/zenmoney/categorySettings'

@@ -3,8 +3,7 @@ import {
   makeAccount,
   makeStore,
 } from '../../../../support/testing/zenmoneyTestData'
-import { compilePatchAccount } from './accounts'
-import { makeAccount as makeCoreAccount } from './accounts'
+import { compilePatchAccount, makeAccount as makeCoreAccount } from './accounts'
 
 describe('zenmoney account commands', () => {
   it('creates production account defaults through the account factory', () => {
@@ -83,21 +82,22 @@ describe('zenmoney account commands', () => {
     })
   })
 
-  it('keeps every account patch sparse', () => {
+  it('keeps legacy account patches sparse and preserves a selected mode', () => {
     const data = makeStore({
       account: {
-        cash: makeAccount({ id: 'cash', title: 'Cash', changed: 1 }),
-        card: makeAccount({ id: 'card', title: 'Card', changed: 2 }),
+        cash: makeAccount({ id: 'cash', enableCorrection: true }),
+        card: makeAccount({ id: 'card', enableCorrection: false }),
       },
     })
     const patch = compilePatchAccount(data.account, [
       { id: 'cash', title: 'Wallet' },
-      { id: 'card', title: 'Credit Card' },
+      { id: 'card', balanceCorrectionType: 'updateBalance' },
     ])
 
+    expect(data.account.cash.balanceCorrectionType).toBeNull()
     expect(patch.account).toEqual([
       { id: 'cash', title: 'Wallet' },
-      { id: 'card', title: 'Credit Card' },
+      { id: 'card', balanceCorrectionType: 'updateBalance' },
     ])
   })
 

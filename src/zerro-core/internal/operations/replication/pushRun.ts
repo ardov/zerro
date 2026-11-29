@@ -19,7 +19,12 @@ import {
 import { applyPatch } from '../../domain/zenmoney'
 import { prepareCommand, type TCommand } from '../materialization'
 import { getSyncCursor } from './cursor'
-import { buildOutboxTransport, replayOutbox } from './outbox'
+import {
+  buildOutboxChanges,
+  buildOutboxTransport,
+  replayOutbox,
+  toWritableTransport,
+} from './outbox'
 
 export const DEFAULT_PUSH_MAX_BYTES = 2 * 1024 * 1024
 
@@ -55,6 +60,10 @@ export type TPushRun = {
   maxBytes: number
   measure: TPushMeasure
   multiChunk: boolean
+  /** A settings action captured alone. An opening balance adjustment is sent
+   * as one request; a category replacement re-reads its rows between chunks. */
+  settingsAction?: TRebasedSettingsAction['type']
+  pendingCapturedCommands: number
   totals: Partial<Record<TDataEntityKey, number>>
 }
 
@@ -86,11 +95,40 @@ export function beginPush(
   options: TBeginPushOptions = {}
 ): TPreparedPush | undefined {
   if (!replica.outbox.length) return undefined
-  const rawTransport = buildOutboxTransport(
+  // Keep settings operations in their original form until their own exchange.
+  // Acknowledging an earlier chunk must not turn them into fixed field writes.
+  const firstSettingsAction = replica.outbox.findIndex(command =>
+    command.operations.some(isRebasedSettingsAction)
+  )
+  const settingsAction =
+    firstSettingsAction === 0
+      ? replica.outbox[0].operations.find(isRebasedSettingsAction)?.type
+      : undefined
+  const atomic = settingsAction === 'account.adjustOpeningBalance'
+  const capturedOutboxCount = settingsAction
+    ? 1
+    : firstSettingsAction < 0
+      ? replica.outbox.length
+      : firstSettingsAction
+  const pendingCapturedCommands = replica.outbox.length - capturedOutboxCount
+  const rawTransport = buildOutboxChanges(
     replica.base,
-    replica.outbox,
+    replica.outbox.slice(0, capturedOutboxCount),
     sentAt
   )
+  // Suppress ordinary postings canceled later in the captured prefix.
+  // An opening balance adjustment uses its posting ID to recognize a retry.
+  if (
+    !atomic &&
+    pendingCapturedCommands &&
+    rawTransport?.transaction?.some(row => !replica.base.transaction[row.id])
+  ) {
+    const final = buildOutboxChanges(replica.base, replica.outbox, sentAt)
+    const survivingIds = new Set(final?.transaction?.map(row => row.id))
+    rawTransport.transaction = rawTransport.transaction.filter(
+      row => replica.base.transaction[row.id] || survivingIds.has(row.id)
+    )
+  }
   const transport = sanitizePushReferences(replica.base, rawTransport ?? {})
 
   const command = prepareCommand(
@@ -101,23 +139,26 @@ export function beginPush(
   const maxBytes = options.maxBytes ?? DEFAULT_PUSH_MAX_BYTES
   requirePositiveByteLimit(maxBytes)
   const measure = options.measure ?? measureNormalizedBytes
-  const fullRequest = withCursor(replica.base, transport)
-  const itemCount = commandItemCount(command)
+  const fullRequest = withCursor(replica.base, toWritableTransport(transport))
   const run: TPushRun = {
-    capturedOutboxCount: replica.outbox.length,
+    capturedOutboxCount,
+    pendingCapturedCommands,
+    settingsAction,
     command,
     sentAt,
     maxBytes,
     measure,
     multiChunk:
-      measure(fullRequest) > maxBytes || requiresSingletonCleanup(transport),
+      pendingCapturedCommands > 0 ||
+      measure(fullRequest) > maxBytes ||
+      requiresSingletonCleanup(transport),
     totals: countCommandItems(command),
   }
-  if (!itemCount) {
+  if (!command.operations.length) {
     // Normalization can remove edits that returned to the canonical value.
     // Still acknowledge the captured prefix through a successful exchange.
     return {
-      run: { ...run, multiChunk: false },
+      run: { ...run, multiChunk: pendingCapturedCommands > 0 },
       request: withCursor(replica.base, {}),
       progress: [],
       requestItemCount: 0,
@@ -125,6 +166,20 @@ export function beginPush(
     }
   }
   return preparePush(run, replica.base)
+}
+
+type TRebasedSettingsAction = Extract<
+  TCommand['operations'][number],
+  { type: 'account.adjustOpeningBalance' | 'category.remove' }
+>
+
+function isRebasedSettingsAction(
+  operation: TCommand['operations'][number]
+): operation is TRebasedSettingsAction {
+  return (
+    operation.type === 'account.adjustOpeningBalance' ||
+    (operation.type === 'category.remove' && operation.replacement !== null)
+  )
 }
 
 export function acceptPushChunk(
@@ -148,12 +203,45 @@ export function acceptPushChunk(
     prepared.run.sentAt
   )
   const suffix = replica.outbox.slice(prepared.run.capturedOutboxCount)
+  if (prepared.run.settingsAction === 'category.remove' && remaining) {
+    // Replacement spans the row updates and the final category deletion.
+    // Re-read membership after each update, including rows just pulled.
+    const { pendingCapturedCommands, sentAt, maxBytes, measure } = prepared.run
+    const outbox = [...replica.outbox]
+    const next = beginPush(
+      { base, outbox: outbox.slice(0, pendingCapturedCommands + 1) },
+      sentAt,
+      { maxBytes, measure }
+    )
+    if (
+      !next ||
+      removeItems(next.run.command, prepared.receipt.items).operations
+        .length !== next.run.command.operations.length
+    )
+      throw new Error('Accepted category replacement did not update its rows')
+    return {
+      base,
+      current: replayOutbox(base, outbox),
+      outbox,
+      redo: [],
+      progress: progressRows(prepared.run.totals, remaining),
+      next,
+    }
+  }
   const outbox = remaining ? [remaining, ...suffix] : [...suffix]
   const progress = progressRows(prepared.run.totals, remaining)
   const current = replayOutbox(base, outbox)
 
   if (!remaining) {
-    return { base, current, outbox, redo: [], progress }
+    const { pendingCapturedCommands, sentAt, maxBytes, measure } = prepared.run
+    const next = pendingCapturedCommands
+      ? beginPush(
+          { base, outbox: suffix.slice(0, pendingCapturedCommands) },
+          sentAt,
+          { maxBytes, measure }
+        )
+      : undefined
+    return { base, current, outbox, redo: [], progress, next }
   }
 
   const run: TPushRun = {
@@ -170,12 +258,30 @@ export function shrinkPushChunk(
   replica: { base: TDataStore },
   prepared: TPreparedPush
 ): TPreparedPush | undefined {
-  if (prepared.requestItemCount <= 1) return undefined
-  const maxBytes = Math.max(1, Math.floor(prepared.run.maxBytes / 2))
-  return preparePush(
+  if (
+    prepared.run.settingsAction === 'account.adjustOpeningBalance' ||
+    prepared.requestItemCount <= 1
+  )
+    return undefined
+  const maxBytes = Math.max(
+    1,
+    Math.floor(
+      Math.min(prepared.run.maxBytes, prepared.run.measure(prepared.request)) /
+        2
+    )
+  )
+  const next = preparePush(
     { ...prepared.run, maxBytes, multiChunk: true },
     replica.base
   )
+  if (!next) return undefined
+  const sameItems =
+    next.requestItemCount === prepared.requestItemCount &&
+    next.receipt.items.every(
+      (item, index) =>
+        identityKey(item) === identityKey(prepared.receipt.items[index])
+    )
+  return sameItems ? undefined : next
 }
 
 function preparePush(
@@ -184,9 +290,10 @@ function preparePush(
 ): TPreparedPush | undefined {
   const transport = buildOutboxTransport(base, [run.command], run.sentAt)
   if (!transport) return undefined
-  const selected = run.multiChunk
-    ? packNextPhase(transport, base, run)
-    : allItems(transport, base)
+  const selected =
+    run.multiChunk && run.settingsAction !== 'account.adjustOpeningBalance'
+      ? packNextPhase(transport, base, run)
+      : allItems(transport, base)
   const request = withCursor(base, itemsToPatch(selected))
   return {
     run,
@@ -537,8 +644,8 @@ function normalizeRemainingCommand(
   command: TCommand,
   sentAt: number
 ): TCommand | undefined {
-  if (!commandItemCount(command)) return undefined
-  const transport = buildOutboxTransport(base, [command], sentAt)
+  if (!command.operations.length) return undefined
+  const transport = buildOutboxChanges(base, [command], sentAt)
   return transport
     ? prepareCommand(base, entityOperations(base, transport), command.issuedAt)
     : undefined
@@ -555,13 +662,6 @@ function countCommandItems(
     counts[key] = (counts[key] ?? 0) + 1
   })
   return counts
-}
-
-function commandItemCount(command: TCommand): number {
-  return Object.values(countCommandItems(command)).reduce(
-    (sum, count) => sum + (count ?? 0),
-    0
-  )
 }
 
 function progressRows(

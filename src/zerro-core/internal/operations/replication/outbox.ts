@@ -1,23 +1,24 @@
-import {
-  isEntityOperation,
-  validateEntityOperation,
-} from '../../domain/zenmoney/operations'
-import { parseZerroOperation } from '../../domain/zerro/operations/types'
 /** Shared pure replica rules over durable base and outbox plus session-only redo. */
 import {
   isPurgedByAmounts,
   materializeCommand,
   materializePrimaryCommand,
+  parseOperation,
   type TCommand,
 } from '../materialization'
 import {
   applyPatch,
   dataEntityKeys,
+  toWritableAccount,
   type TDataEntityKey,
   type TDataStore,
   type TDeletionObject,
   type TNormalizedPatch,
 } from '../../domain/zenmoney'
+import {
+  applyAccountCurrencies,
+  trackAccountCurrencies,
+} from '../materialization/predictAccountCurrencies'
 import { prepareCommand } from '../materialization'
 import type { TCompiled } from '../../../types'
 
@@ -51,13 +52,7 @@ export function parseCommandOutbox(value: unknown): TCommand[] {
       'type' in entry
     )
       throw new Error(`Command outbox[${index}] uses an unsupported format`)
-    entry.operations.forEach(operation => {
-      if (!isRecord(operation) || typeof operation.type !== 'string')
-        throw new Error('Invalid operation')
-      if (isEntityOperation(operation as { type: string }))
-        validateEntityOperation(operation as never)
-      else parseZerroOperation(operation)
-    })
+    entry.operations.forEach(parseOperation)
 
     // The label is decoration over a durable command: an unrecognized one is
     // dropped, never a reason to fail the load and lose unsent work.
@@ -166,8 +161,19 @@ export function getMaterializedOutboxPatches(
   return materializeOutbox(base, outbox).patches
 }
 
-/** Replay only the sent prefix over canonical base. Omit deletions for entities the server never saw. */
+/** Replay only the sent prefix over canonical base as writable complete rows. Omit deletions for entities the server never saw. */
 export function buildOutboxTransport(
+  base: TDataStore,
+  outbox: readonly TCommand[],
+  sentAt: number
+): TNormalizedPatch | undefined {
+  const changes = buildOutboxChanges(base, outbox, sentAt)
+  return changes && toWritableTransport(changes)
+}
+
+/** Final rows before request-only completion. Push planning derives commands
+ * from these, so a derived value never becomes command intent. */
+export function buildOutboxChanges(
   base: TDataStore,
   outbox: readonly TCommand[],
   sentAt: number
@@ -175,6 +181,7 @@ export function buildOutboxTransport(
   if (!outbox.length) return undefined
 
   let current = base
+  const currencies = new Map<string, number>()
   const touched = new Map<TDataEntityKey, Set<string | number>>()
   const deleted = new Map<
     TDataEntityKey,
@@ -185,6 +192,7 @@ export function buildOutboxTransport(
 
   outbox.forEach(command => {
     const patch = materializePrimaryCommand(current, command, sentAt)
+    trackAccountCurrencies(currencies, current, patch)
 
     patch.deletion?.forEach(item => {
       const key = item.object
@@ -226,12 +234,24 @@ export function buildOutboxTransport(
     if (entities.length) transport[key] = entities as never
   })
 
+  if (currencies.size && transport.transaction)
+    transport.transaction = transport.transaction.map(row =>
+      applyAccountCurrencies(row, currencies)
+    )
   const deletions = [...deleted.values()]
     .flatMap(byId => [...byId.values()])
     .filter(item => !isAbsentFromBase(item.object, item.id))
   if (deletions.length) transport.deletion = deletions
 
   return Object.keys(transport).length ? transport : undefined
+}
+
+export function toWritableTransport(
+  transport: TNormalizedPatch
+): TNormalizedPatch {
+  return transport.account
+    ? { ...transport, account: transport.account.map(toWritableAccount) }
+    : transport
 }
 
 /** Append one command only when current already equals the replay of the old outbox. Undo, redo, and rebase replay from base. */

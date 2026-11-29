@@ -35,4 +35,26 @@ export const useSaving = () => useAppSelector(selectSaving)
 export { setAccountInBalance as setInBalance } from './commands'
 export type { TAccountPopulated } from '../../internal/domain/zerro/accounts/read'
 
-export { isZerroDataAccount } from '../../internal/domain/zerro/accounts/read'
+export {
+  canEditAccount,
+  isZerroDataAccount,
+} from '../../internal/domain/zerro/accounts/read'
+
+export {
+  patchAccountSettings as update,
+  removeAccount as remove,
+  type AccountSettingsPatch,
+} from './entitySettings'
+export const selectCompanies = (state: RootState) => selectData(state).company
+
+export { getAccountCorrectionMode as getCorrectionMode } from '../../internal/domain/zenmoney/entities/accounts'
+
+export {
+  createOpeningAdjustment,
+  draftAdjustmentCategory,
+} from './entitySettings'
+export {
+  hasOpeningBalance,
+  linkedBalance,
+  findAdjustmentCategory,
+} from '../../internal/domain/zenmoney/openingBalance'

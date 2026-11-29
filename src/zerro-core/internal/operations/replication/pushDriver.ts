@@ -1,5 +1,10 @@
 /** The host owns HTTP, persistence, and presentation; Core owns shared retry and repacking rules. */
-import type { TDataStore, TNormalizedPatch } from '../../domain/zenmoney'
+import {
+  entityProgressOrder,
+  type TDataEntityKey,
+  type TDataStore,
+  type TNormalizedPatch,
+} from '../../domain/zenmoney'
 import type { TCommand } from '../materialization'
 import {
   acceptPushChunk,
@@ -102,6 +107,8 @@ export async function drivePush(
   const report = (event: TPushEvent) => ports.report?.(event)
 
   let prepared = initial
+  let progress = initial.progress
+  const confirmed = new Map<TDataEntityKey, number>()
   let retries = 0
   let acceptedChunks = 0
 
@@ -121,7 +128,7 @@ export async function drivePush(
         // Offering a retry would resend work that is already durable there.
         return {
           kind: 'abandoned',
-          progress: prepared.progress,
+          progress,
           message: errorMessage(error),
         }
       }
@@ -129,15 +136,27 @@ export async function drivePush(
       // Retire at least one item per accepted chunk so a mismatched receipt cannot resend the same request indefinitely.
       if (
         accepted.next &&
+        accepted.next.run.pendingCapturedCommands ===
+          prepared.run.pendingCapturedCommands &&
         remainingItems(accepted.progress) >= remainingItems(prepared.progress)
       ) {
         return {
           kind: 'abandoned',
-          progress: accepted.progress,
+          progress,
           message: 'Accepted push chunk retired no items',
         }
       }
       acceptedChunks += 1
+      for (const row of accepted.progress) {
+        const before =
+          prepared.progress.find(previous => previous.key === row.key)
+            ?.confirmed ?? 0
+        confirmed.set(
+          row.key,
+          (confirmed.get(row.key) ?? 0) + row.confirmed - before
+        )
+      }
+      progress = combinedProgress(confirmed, accepted.next?.progress ?? [])
 
       const committed = await ports.commit({
         prepared,
@@ -147,18 +166,18 @@ export async function drivePush(
       if (!committed.ok) {
         return {
           kind: 'abandoned',
-          progress: accepted.progress,
+          progress,
           message: committed.message,
         }
       }
 
       if (!accepted.next) {
-        report({ type: 'done', progress: accepted.progress })
+        report({ type: 'done', progress })
         return { kind: 'done' }
       }
       prepared = accepted.next
       retries = 0
-      report({ type: 'sending', progress: accepted.progress })
+      report({ type: 'sending', progress })
       continue
     }
 
@@ -170,13 +189,13 @@ export async function drivePush(
       if (!repacked) {
         report({
           type: 'stopped',
-          progress: prepared.progress,
+          progress,
           message: response.message,
           status: response.status,
         })
         return {
           kind: 'stopped',
-          progress: prepared.progress,
+          progress,
           message: response.message,
           status: response.status,
           maxBytes: prepared.run.maxBytes,
@@ -188,7 +207,7 @@ export async function drivePush(
       }
       prepared = repacked
       retries = 0
-      report({ type: 'sending', progress: prepared.progress })
+      report({ type: 'sending', progress })
       continue
     }
 
@@ -199,25 +218,25 @@ export async function drivePush(
       retries += 1
       report({
         type: 'waiting',
-        progress: prepared.progress,
+        progress,
         retryAt: ports.now() + delay,
         message: response.message,
         status: response.status,
       })
       await ports.sleep(delay)
-      report({ type: 'sending', progress: prepared.progress })
+      report({ type: 'sending', progress })
       continue
     }
 
     report({
       type: 'stopped',
-      progress: prepared.progress,
+      progress,
       message: response.message,
       status: response.status,
     })
     return {
       kind: 'stopped',
-      progress: prepared.progress,
+      progress,
       message: response.message,
       status: response.status,
       maxBytes: prepared.run.maxBytes,
@@ -226,6 +245,18 @@ export async function drivePush(
       cause: response.cause,
     }
   }
+}
+
+function combinedProgress(
+  confirmed: ReadonlyMap<TDataEntityKey, number>,
+  pending: readonly TPushProgressRow[]
+): TPushProgressRow[] {
+  return entityProgressOrder.flatMap(key => {
+    const done = confirmed.get(key) ?? 0
+    const row = pending.find(item => item.key === key)
+    const total = done + (row ? row.total - row.confirmed : 0)
+    return total ? [{ key, confirmed: done, total }] : []
+  })
 }
 
 function remainingItems(progress: readonly TPushProgressRow[]): number {

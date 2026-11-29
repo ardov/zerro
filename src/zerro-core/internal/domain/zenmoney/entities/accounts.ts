@@ -37,6 +37,7 @@ export const accountTypes = Object.values(AccountType)
 export const balanceCorrectionTypes = [
   'request',
   'createCorrection',
+  'updateBalance',
   'disabled',
 ] as const
 
@@ -153,6 +154,15 @@ export function getAccountList(accounts: ById<TAccount>): TAccount[] {
   return Object.values(accounts)
 }
 
+export function getAccountCorrectionMode(
+  account: Pick<TAccount, 'balanceCorrectionType' | 'enableCorrection'>
+) {
+  return (
+    account.balanceCorrectionType ??
+    (account.enableCorrection ? 'request' : 'disabled')
+  )
+}
+
 export function getAccStartBalance(acc: TAccount): number {
   if (acc.type === AccountType.Deposit) return 0
   if (acc.type === AccountType.Loan) return 0
@@ -214,4 +224,14 @@ export function compilePatchAccount(
   patch: TAccountPatch | TAccountPatch[]
 ): TAccountIntent {
   return compileExistingEntityPatch(accounts, 'account', patch)
+}
+
+/** Zenmoney rejects a written null correction mode. A legacy row keeps null in
+ * the replica and gets its effective mode only in the outgoing complete row. */
+export function toWritableAccount<
+  T extends Pick<TAccount, 'balanceCorrectionType' | 'enableCorrection'>,
+>(account: T): T {
+  return account.balanceCorrectionType == null
+    ? { ...account, balanceCorrectionType: getAccountCorrectionMode(account) }
+    : account
 }

@@ -74,6 +74,53 @@ describe('bounded outbox push', () => {
     expect(accepted.next).toBeUndefined()
   })
 
+  it('sends a derived correction mode without making it remaining intent', () => {
+    const base = makeBase()
+    base.account.card = makeAccount({ id: 'card', title: 'Card' })
+    const command = prepareCommand(
+      base,
+      {
+        account: [
+          { id: 'cash', title: 'Wallet' },
+          { id: 'card', title: 'Plastic' },
+        ],
+      },
+      now
+    )
+    const prepared = beginPush({ base, outbox: [command] }, now, {
+      maxBytes: 1,
+    })!
+    expect(operationPatch(prepared.run.command)).toEqual(
+      operationPatch(command)
+    )
+    expect(prepared.request.account).toEqual([
+      expect.objectContaining({
+        id: 'cash',
+        balanceCorrectionType: 'disabled',
+      }),
+    ])
+
+    const chosenElsewhere = {
+      ...base.account.card,
+      changed: now,
+      balanceCorrectionType: 'updateBalance',
+    }
+    const accepted = acceptPushChunk({ base, outbox: [command] }, prepared, {
+      ...prepared.request,
+      account: [...prepared.request.account!, chosenElsewhere],
+    })
+    expect(operationPatch(accepted.outbox[0])).toEqual({
+      account: [{ id: 'card', title: 'Plastic' }],
+    })
+    expect(accepted.next?.request.account).toEqual([
+      expect.objectContaining({
+        id: 'card',
+        title: 'Plastic',
+        balanceCorrectionType: 'updateBalance',
+      }),
+    ])
+  })
+
   it('keeps a small combined upsert and cleanup in one request', () => {
     const base = makeBase()
     const command = prepareCommand(

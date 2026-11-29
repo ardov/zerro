@@ -4,6 +4,9 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   makeAccount,
   makeStore,
+  makeTag,
+  makeTransaction,
+  makeUser,
 } from '../../../support/testing/zenmoneyTestData'
 import { type TCommand } from '../materialization'
 import { drivePush, type TPushSendResult } from './pushDriver'
@@ -78,6 +81,51 @@ describe('push driver', () => {
     expect(outcome).toEqual({ kind: 'done' })
     expect(events).toEqual(['sending', 'done'])
     expect(context.read().outbox).toEqual([])
+  })
+
+  it('counts confirmed replacements while planning subsequent chunks from current data', async () => {
+    const { base } = makeReplica()
+    const replica = {
+      base: {
+        ...base,
+        user: { 1: makeUser({ id: 1, parent: null, currency: 1 }) },
+        tag: { old: makeTag({ id: 'old' }), next: makeTag({ id: 'next' }) },
+        transaction: Object.fromEntries(
+          ['first', 'second', 'third'].map(id => [
+            id,
+            makeTransaction({ id, outcome: 12, tag: ['old'] }),
+          ])
+        ),
+      },
+      outbox: [
+        {
+          issuedAt: now,
+          operations: [
+            {
+              type: 'category.remove' as const,
+              id: 'old',
+              replacement: 'next',
+            },
+          ],
+        },
+      ],
+      redo: [],
+    }
+    const context = ports(replica, async request => ({
+      ok: true,
+      patch: request,
+    }))
+    const prepared = beginPush(replica, now, { maxBytes: 1 })!
+    const progress: string[] = []
+    const outcome = await drivePush(prepared, {
+      ...context.ports,
+      report: event => {
+        const row = event.progress.find(item => item.key === 'transaction')
+        if (row) progress.push(`${row.confirmed}/${row.total}`)
+      },
+    })
+    expect(outcome).toEqual({ kind: 'done' })
+    expect(progress).toEqual(['1/3', '2/3', '3/3', '3/3'])
   })
 
   it('retries the identical request with backoff, then stops with the remainder', async () => {

@@ -31,7 +31,7 @@ export function predictDeletionCascades(
 }
 
 /** Deleting an account purges its isolated rows and collapses transfers onto the survivor.
- * Debt rows instead soft-delete with the removed leg nulled; skip rows already soft-deleted. */
+ * Preserve trash rows with nullable legs and remove schedules on the deleted account. */
 function predictAccountDeletion(
   snapshot: TDataStore,
   patch: TNormalizedPatch,
@@ -60,18 +60,24 @@ function predictAccountDeletion(
     patch.account?.some(account => deletedAccounts.has(account.id))
   )
   effectiveTransactions.forEach(transaction => {
-    if (
-      directlyDeleted.has(transaction.id) ||
-      isDeletedTransaction(transaction)
-    ) {
-      return
-    }
+    if (directlyDeleted.has(transaction.id)) return
     const { incomeAccount, outcomeAccount } = transaction
-    if (incomeAccount === null || outcomeAccount === null) return
-    const incomeDeleted = deletedAccounts.has(incomeAccount)
-    const outcomeDeleted = deletedAccounts.has(outcomeAccount)
+    const incomeDeleted =
+      incomeAccount !== null && deletedAccounts.has(incomeAccount)
+    const outcomeDeleted =
+      outcomeAccount !== null && deletedAccounts.has(outcomeAccount)
     if (!incomeDeleted && !outcomeDeleted) return
 
+    if (transaction.deleted) {
+      primaryTransactions.set(transaction.id, {
+        ...transaction,
+        incomeAccount: incomeDeleted ? null : incomeAccount,
+        outcomeAccount: outcomeDeleted ? null : outcomeAccount,
+      })
+      predicted = true
+      return
+    }
+    if (incomeAccount === null || outcomeAccount === null) return
     if (incomeDeleted && outcomeDeleted) {
       primaryTransactions.delete(transaction.id)
       predictedDeletions.push(
@@ -91,9 +97,7 @@ function predictAccountDeletion(
         incomeAccount: incomeDeleted ? null : incomeAccount,
         outcomeAccount: outcomeDeleted ? null : outcomeAccount,
         changed: nextChanged(changedAt, transaction.changed),
-        // Both legs are typed as required; a nulled leg on a soft-deleted row
-        // is canonical state the store validator accepts as a special case.
-      } as unknown as TTransaction)
+      })
       predicted = true
       return
     }
@@ -112,7 +116,62 @@ function predictAccountDeletion(
     predicted = true
   })
 
-  if (!predicted) return patch
+  function removeSchedules<T extends TReminder | TReminderMarker>(
+    key: 'reminder' | 'reminderMarker',
+    snapshotRows: Record<string, T>,
+    patchRows?: readonly T[]
+  ) {
+    const updates = new Map((patchRows ?? []).map(row => [row.id, row]))
+    overlay(snapshotRows, updates).forEach(row => {
+      if (
+        !deletedAccounts.has(row.incomeAccount) &&
+        !deletedAccounts.has(row.outcomeAccount)
+      )
+        return
+      updates.delete(row.id)
+      predictedDeletions.push({
+        id: row.id,
+        object: key,
+        stamp: changedAt,
+        user: row.user,
+      })
+    })
+    return [...updates.values()]
+  }
+  const reminders = removeSchedules(
+    'reminder',
+    snapshot.reminder,
+    patch.reminder
+  )
+  const markers = removeSchedules(
+    'reminderMarker',
+    snapshot.reminderMarker,
+    patch.reminderMarker
+  )
+  const removedMarkers = new Set(
+    predictedDeletions
+      .filter(row => row.object === 'reminderMarker')
+      .map(row => row.id)
+  )
+  if (removedMarkers.size) {
+    const removedTransactions = new Set(
+      predictedDeletions
+        .filter(row => row.object === 'transaction')
+        .map(row => row.id)
+    )
+    effectiveTransactions.forEach((original, id) => {
+      const row = primaryTransactions.get(id) ?? original
+      if (
+        row.reminderMarker &&
+        removedMarkers.has(row.reminderMarker) &&
+        !directlyDeleted.has(id) &&
+        !removedTransactions.has(id)
+      ) {
+        primaryTransactions.set(id, { ...row, reminderMarker: null })
+      }
+    })
+  }
+  if (!predicted && !predictedDeletions.length) return patch
 
   const result: TNormalizedPatch = { ...patch }
   if (patch.account) {
@@ -125,6 +184,8 @@ function predictAccountDeletion(
   if (primaryTransactions.size)
     result.transaction = [...primaryTransactions.values()]
   else delete result.transaction
+  if (patch.reminder?.length) result.reminder = reminders
+  if (patch.reminderMarker?.length) result.reminderMarker = markers
   if (predictedDeletions.length) {
     result.deletion = appendUniqueDeletions(
       patch.deletion ?? [],
