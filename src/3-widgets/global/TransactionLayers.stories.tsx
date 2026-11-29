@@ -599,7 +599,7 @@ export const DebtorList: Story = {
       await body.findByRole('dialog', { name: 'Search for “Alex”' })
     )
     await search.findByText('Alex euro loan')
-    expect(search.getByText('Salary')).toBeVisible()
+    await waitFor(() => expect(search.getByText('Salary')).toBeVisible())
     expect(search.queryByText('Bob loan')).toBeNull()
   },
 }
