@@ -7,6 +7,8 @@ import { DebtorList } from '@/3-widgets/DebtorList'
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { Account } from './AccountList/components'
 import { makeAccount } from '@/zerro-core/support/testing/zenmoneyTestData'
+import { useAppSelector } from '@/store'
+import { core } from '@/zerro-core/redux'
 
 const meta = {
   title: 'App/Accounts',
@@ -128,6 +130,82 @@ export const DebtorTransactions: Story = {
 export const DebtorTransactionsMobile: Story = {
   ...DebtorTransactions,
   globals: { viewport: { value: 'iphone13' } },
+}
+
+const replacementComment = 'Opening adjustment with another category'
+
+function AdjustmentHarness() {
+  const openAccount = useEditAccount()
+  const transactions = useAppSelector(core.transactions.selectAll)
+  const tags = useAppSelector(core.tags.selectPopulated)
+  const savedCategories = Object.values(transactions)
+    .filter(transaction => transaction.comment === replacementComment)
+    .map(transaction => transaction.tag?.map(id => tags[id]?.name))
+
+  return (
+    <>
+      <button type="button" onClick={() => openAccount('HSBC USD')}>
+        Edit test account
+      </button>
+      <output aria-label="Saved transaction categories">
+        {JSON.stringify(savedCategories)}
+      </output>
+    </>
+  )
+}
+
+export const AdjustmentWithAnotherCategory: Story = {
+  render: () => <AdjustmentHarness />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Edit test account' })
+    )
+    const form = within(await body.findByRole('dialog', { name: 'Account' }))
+    const opening = form.getByRole('textbox', { name: 'Opening balance' })
+    await userEvent.clear(opening)
+    await userEvent.type(opening, '100')
+    await userEvent.tab()
+    const balance = () =>
+      Number(
+        form
+          .getByRole<HTMLInputElement>('textbox', { name: 'Current balance' })
+          .value.replace(/\s/g, '')
+          .replace(',', '.')
+      )
+    const balanceBefore = balance()
+    await userEvent.click(
+      form.getByRole('button', { name: /Create an adjustment for/ })
+    )
+    const dialog = await body.findByRole('dialog', { name: 'New transaction' })
+    const adjustment = within(dialog)
+    await userEvent.click(
+      adjustment.getByRole('combobox', { name: 'Adjustment' })
+    )
+    await userEvent.type(
+      await body.findByRole('combobox', { name: 'Select category' }),
+      'Groceries'
+    )
+    await userEvent.click(
+      await body.findByRole('option', { name: 'Groceries' })
+    )
+    await userEvent.type(
+      adjustment.getByRole('textbox', { name: 'Comment' }),
+      replacementComment
+    )
+    await userEvent.dblClick(
+      adjustment.getByRole('button', { name: 'Create transaction' })
+    )
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(
+      canvas.getByLabelText('Saved transaction categories')
+    ).toHaveTextContent('[["Groceries"]]')
+    expect(form.getByRole('textbox', { name: 'Opening balance' })).toHaveValue(
+      '100'
+    )
+    expect(balance()).toBeCloseTo(balanceBefore + 100, 4)
+  },
 }
 
 export const AccountInteractions: Story = {

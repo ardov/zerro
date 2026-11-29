@@ -1,7 +1,7 @@
 import { TextFade } from '@/6-shared/ui/kit/TextFade'
 import { useCachedValue } from '@/6-shared/hooks/useCachedValue'
 import type { FC, ReactNode } from 'react'
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useStore } from 'react-redux'
 import type { RootState } from '@/store'
 import type { TPendingEdit } from './usePendingEdit'
@@ -337,7 +337,9 @@ const TransactionEditor = ({
     setDraft({ ...draft, ...next })
 
   const [createError, setCreateError] = useState<string>()
+  const submitted = useRef(false)
   const onCreate = () => {
+    if (submitted.current || createPopup?.open === false) return
     if (hasIssues(issues)) {
       setMarked(Object.keys(issues) as TDraftField[])
       if (issues.amount) shakeHeadline()
@@ -353,6 +355,7 @@ const TransactionEditor = ({
         return
       }
     } else createPosting(command.input)
+    submitted.current = true
     saveLastTransactionAccount(
       command.type === 'transfer'
         ? command.input.fromAccountId
