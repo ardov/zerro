@@ -1,7 +1,11 @@
 import { useRef, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { ArrowRight, ArrowDownLeft, ArrowUpRight } from 'lucide-react'
+import {
+  ArrowForwardIcon,
+  ArrowDownLeftIcon,
+  ArrowUpRightIcon,
+} from '@/6-shared/ui/Icons'
 import { formatMoney } from '@/6-shared/helpers/money/format'
 import { round } from '@/6-shared/helpers/money/currencyHelpers'
 import {
@@ -74,7 +78,7 @@ function FieldExamples() {
                 size="sm"
                 onClick={() => setApplied(budget)}
               >
-                <ArrowRight />
+                <ArrowForwardIcon />
               </IconButton>
             </FieldAddon>
           }
@@ -188,7 +192,7 @@ function TransferExample() {
           data-testid="send-surface"
           start={
             <FieldAddon kind="icon">
-              <ArrowUpRight aria-hidden size={20} />
+              <ArrowUpRightIcon aria-hidden size={20} />
             </FieldAddon>
           }
         >
@@ -209,7 +213,7 @@ function TransferExample() {
           data-testid="receive-surface"
           start={
             <FieldAddon kind="icon">
-              <ArrowDownLeft aria-hidden size={20} />
+              <ArrowDownLeftIcon aria-hidden size={20} />
             </FieldAddon>
           }
         >

@@ -10,7 +10,7 @@ import {
   within,
   waitFor,
 } from 'storybook/test'
-import { Plus, Wallet } from 'lucide-react'
+import { AddIcon, EmoneyAccountIcon } from '@/6-shared/ui/Icons'
 import { Select, type SelectProps, type SelectItem } from './Select'
 import { Button, IconButton } from './Button'
 
@@ -24,7 +24,7 @@ const items: SelectItem[] = [
         value: 'daily',
         label: 'Everyday account',
         keywords: ['café account'],
-        start: <Wallet />,
+        start: <EmoneyAccountIcon />,
         description: 'Daily spending',
         end: 'CZK',
       },
@@ -326,7 +326,7 @@ function CategoryDemo() {
         search
         trigger={
           <IconButton label="Add category" tooltip={false}>
-            <Plus />
+            <AddIcon />
           </IconButton>
         }
       />
@@ -532,7 +532,7 @@ export const LongList: Story = {
       value: String(index),
       label: `Account ${String(index + 1).padStart(3, '0')}`,
       description: 'A longer explanation which can wrap onto a second line.',
-      start: index % 3 ? undefined : <Wallet />,
+      start: index % 3 ? undefined : <EmoneyAccountIcon />,
     })),
     search: true,
   },

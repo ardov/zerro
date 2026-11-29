@@ -27,6 +27,7 @@ export type SelectOption<T extends string = string> = {
   end?: ReactNode
   disabled?: boolean
   indent?: number
+  truncateLabel?: boolean
   keywords?: readonly string[]
 }
 export type SelectItem<T extends string = string> =

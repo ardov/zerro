@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Select } from '@base-ui/react/select'
-import { Wallet, Landmark } from 'lucide-react'
+import { EmoneyAccountIcon, AccountIcon } from '@/6-shared/ui/Icons'
 import { expect, userEvent, within } from 'storybook/test'
 import { ListRow, ListRowHeader, ListRowSeparator } from './ListRow'
 
@@ -53,13 +53,18 @@ export const Showcase: Story = {
           </h2>
           <div className="rounded-ui-card bg-ui-card p-1">
             <ListRowHeader size={size}>Accounts · mixed images</ListRowHeader>
-            <ListRow size={size} reserveStart start={<Wallet />} end="CZK">
+            <ListRow
+              size={size}
+              reserveStart
+              start={<EmoneyAccountIcon />}
+              end="CZK"
+            >
               Everyday account
             </ListRow>
             <ListRow
               size={size}
               reserveStart
-              start={<Landmark />}
+              start={<AccountIcon />}
               description="Selected, at rest"
               selected
               end="EUR"
@@ -146,7 +151,7 @@ export const Interaction: Story = {
               </Select.GroupLabel>
               <Select.Item
                 value="everyday"
-                render={<ListRow reserveStart start={<Wallet />} />}
+                render={<ListRow reserveStart start={<EmoneyAccountIcon />} />}
               >
                 <Select.ItemText>Everyday</Select.ItemText>
               </Select.Item>

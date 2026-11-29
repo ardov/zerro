@@ -23,7 +23,6 @@ export function NavigationAction({
   className,
   ...props
 }: NavigationActionProps) {
-  const selected = props['aria-current'] === 'page'
   const noticeId = useId()
   return (
     <Tooltip
@@ -51,7 +50,7 @@ export function NavigationAction({
         )}
       >
         <span className="navigation-action-tile kit-press kit-button-icon kit-button-ghost rounded-ui-control">
-          <Icon size={24} strokeWidth={selected ? 2 : 1.5} />
+          <Icon size={24} />
           {notice && <span aria-hidden className="navigation-action-notice" />}
         </span>
         {notice && (

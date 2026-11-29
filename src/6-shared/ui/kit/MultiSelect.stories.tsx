@@ -2,7 +2,7 @@ import { accountSearch } from './selectSearchFixtures'
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within, waitFor } from 'storybook/test'
-import { Wallet } from 'lucide-react'
+import { EmoneyAccountIcon } from '@/6-shared/ui/Icons'
 import { MultiSelect } from './MultiSelect'
 import { Button } from './Button'
 import type { SelectItem } from './Select'
@@ -16,7 +16,7 @@ const items: SelectItem[] = [
       {
         value: 'daily',
         label: 'Everyday account',
-        start: <Wallet />,
+        start: <EmoneyAccountIcon />,
         end: 'CZK',
       },
       { value: 'savings', label: 'Savings account', end: 'EUR' },

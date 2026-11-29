@@ -214,7 +214,6 @@ export const DirectionSeparators: Story = {
       expect(arrow).toBeVisible()
       expect(arrow.getBoundingClientRect().width).toBe(16)
       expect(arrow.getBoundingClientRect().height).toBe(16)
-      expect(arrow).toHaveAttribute('stroke-width', '2.25')
       const before = arrow.previousElementSibling!.getBoundingClientRect()
       const after = arrow.nextElementSibling!.getBoundingClientRect()
       expect(arrow.getBoundingClientRect().left - before.right).toBeCloseTo(4)

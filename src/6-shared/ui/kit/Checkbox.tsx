@@ -39,7 +39,7 @@ export function Checkbox(props: CheckboxProps) {
           viewBox="0 0 20 20"
           fill="none"
           stroke="currentColor"
-          strokeWidth="2"
+          strokeWidth="var(--stroke-ui-control)"
           strokeLinecap="round"
           strokeLinejoin="round"
         >

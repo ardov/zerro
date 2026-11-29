@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { ReactNode } from 'react'
+import { expect } from 'storybook/test'
 import * as Icons from './Icons'
 import type { TIconProps } from './Icons'
 
@@ -38,29 +39,24 @@ export const Showcase: Story = {
   ),
 }
 
-export const StrokeWeights: Story = {
-  tags: ['!test'],
+export const StrokeAtDifferentSizes: Story = {
   render: () => (
-    <div className="flex flex-col gap-4">
-      {[1, 1.5, 2, 2.5].map(strokeWidth => (
-        <div key={strokeWidth} className="flex items-center gap-4">
-          <span className="w-10 text-caption text-ui-secondary">
-            {strokeWidth}
-          </span>
-          {(
-            [
-              Icons.SyncIcon,
-              Icons.AddIcon,
-              Icons.DeleteIcon,
-              Icons.AccountIcon,
-              Icons.CalendarIcon,
-              Icons.SettingsIcon,
-            ] as const
-          ).map((Icon, index) => (
-            <Icon key={index} strokeWidth={strokeWidth} />
-          ))}
-        </div>
-      ))}
+    <div className="flex items-center gap-4">
+      <Icons.CloseIcon size={16} />
+      <Icons.CloseIcon />
+      <Icons.CloseIcon size={24} />
+      <Icons.CloseIcon className="size-10" />
     </div>
   ),
+  play: ({ canvasElement }) => {
+    const icons = [...canvasElement.querySelectorAll('svg')]
+    expect(icons.map(icon => icon.getBoundingClientRect().width)).toEqual([
+      16, 20, 24, 40,
+    ])
+    for (const icon of icons) {
+      const path = getComputedStyle(icon.querySelector('path')!)
+      expect(path.strokeWidth).toBe('1.5px')
+      expect(path.vectorEffect).toBe('non-scaling-stroke')
+    }
+  },
 }

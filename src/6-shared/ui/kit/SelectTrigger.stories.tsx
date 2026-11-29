@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Popover } from '@base-ui/react/popover'
-import { Wallet, Plus } from 'lucide-react'
+import { EmoneyAccountIcon, AddIcon } from '@/6-shared/ui/Icons'
 import { expect, userEvent, within } from 'storybook/test'
 import { SelectTrigger } from './SelectTrigger'
 import { Input } from './Input'
@@ -35,6 +35,24 @@ See **Playground** for a minimal field and **Interaction** for popup composition
 export default meta
 type Story = StoryObj<typeof meta>
 export const Playground: Story = {}
+export const LongAccountName: Story = {
+  args: {
+    children: 'Wise · Подушка безопасности',
+    start: <EmoneyAccountIcon />,
+    className: 'w-56',
+  },
+  play: async ({ canvasElement }) => {
+    const name = 'Wise · Подушка безопасности'
+    const trigger = within(canvasElement).getByRole('button', {
+      name: `Account ${name}`,
+    })
+    const value = within(trigger).getByText(name)
+    expect(value.scrollWidth).toBeGreaterThan(value.clientWidth)
+    expect(value.clientHeight).toBe(
+      parseFloat(getComputedStyle(value).lineHeight)
+    )
+  },
+}
 export const Showcase: Story = {
   render: () => (
     <div className="grid max-w-3xl gap-8 sm:grid-cols-2">
@@ -49,7 +67,12 @@ export const Showcase: Story = {
           <SelectTrigger size={size} label="Account" filled>
             Everyday account
           </SelectTrigger>
-          <SelectTrigger size={size} label="Account" filled start={<Wallet />}>
+          <SelectTrigger
+            size={size}
+            label="Account"
+            filled
+            start={<EmoneyAccountIcon />}
+          >
             Everyday account
           </SelectTrigger>
           <SelectTrigger
@@ -93,7 +116,7 @@ function Demo() {
           label="Account"
           filled={filled}
           placeholder="Choose an account"
-          start={filled ? <Wallet /> : undefined}
+          start={filled ? <EmoneyAccountIcon /> : undefined}
           onClear={() => setFilled(false)}
           description="Account used for this transaction"
           render={<Popover.Trigger />}
@@ -138,7 +161,7 @@ function Demo() {
       </SelectTrigger>
       <Popover.Root>
         <Popover.Trigger render={<Button variant="secondary" />}>
-          <Plus /> Add filter
+          <AddIcon /> Add filter
         </Popover.Trigger>
         <Popover.Portal>
           <Popover.Positioner {...positioning}>

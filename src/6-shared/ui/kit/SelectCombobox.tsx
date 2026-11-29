@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Combobox } from '@base-ui/react/combobox'
 import { Field } from '@base-ui/react/field'
-import { ChevronDown, Search } from 'lucide-react'
+import { ChevronDownIcon, SearchIcon } from '@/6-shared/ui/Icons'
 import { searchQueries } from '@/zerro-core/search'
 import type { SelectItem, SelectOption, SelectControlProps } from './Select'
 import {
@@ -157,7 +157,7 @@ export function SelectCombobox<T extends string>(
             size={size}
             start={
               <FieldAddon kind="icon">
-                <Search aria-hidden className="size-5" />
+                <SearchIcon aria-hidden className="size-5" />
               </FieldAddon>
             }
           >
@@ -201,7 +201,7 @@ export function SelectCombobox<T extends string>(
             <ListRow
               render={<button type="button" />}
               size={size}
-              start={<ChevronDown aria-hidden className="size-5" />}
+              start={<ChevronDownIcon aria-hidden className="size-5" />}
               reserveStart={reserveStart}
               className="hover:after:opacity-100 focus-visible:after:opacity-100"
               onClick={() => {

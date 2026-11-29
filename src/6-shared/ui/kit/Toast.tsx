@@ -1,12 +1,12 @@
 import { Toast as Primitive } from '@base-ui/react/toast'
 import {
-  CheckCircle2,
-  CircleAlert,
-  Info,
-  LoaderCircle,
-  TriangleAlert,
-  X,
-} from 'lucide-react'
+  DoneIcon,
+  ErrorIcon,
+  InfoIcon,
+  LoadingIcon,
+  WarningIcon,
+  CloseIcon,
+} from '@/6-shared/ui/Icons'
 import { useTranslation } from 'react-i18next'
 import { useMobileLayout } from '../layout/useMobileLayout'
 import { useVisualViewport } from '../useVisualViewport'
@@ -64,11 +64,11 @@ export function Toaster(props: ToasterProps) {
 }
 
 const icons = {
-  success: CheckCircle2,
-  info: Info,
-  warning: TriangleAlert,
-  error: CircleAlert,
-  loading: LoaderCircle,
+  success: DoneIcon,
+  info: InfoIcon,
+  warning: WarningIcon,
+  error: ErrorIcon,
+  loading: LoadingIcon,
 }
 
 function ToastViewport() {
@@ -120,7 +120,7 @@ function ToastViewport() {
                     }
                     className="-my-2 -mr-2"
                   >
-                    <X />
+                    <CloseIcon />
                   </Primitive.Close>
                 </Primitive.Content>
               </Primitive.Root>

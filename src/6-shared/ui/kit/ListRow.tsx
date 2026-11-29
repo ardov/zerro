@@ -10,6 +10,7 @@ export type ListRowProps = useRender.ComponentProps<'div'> & {
   start?: ReactNode
   /** Trailing value inherits the first line's typography; style metadata explicitly. */
   end?: ReactNode
+  truncateLabel?: boolean
   description?: ReactNode
   /** Reserve this slot for every row when the source list contains images. */
   reserveStart?: boolean
@@ -25,6 +26,7 @@ export function ListRow(props: ListRowProps) {
     start,
     end,
     description,
+    truncateLabel,
     reserveStart = false,
     indent = 0,
     style,
@@ -93,7 +95,9 @@ export function ListRow(props: ListRowProps) {
             </FieldAddon>
           )}
           <span className="min-w-0 flex-1 wrap-anywhere text-pretty">
-            <span className="block">{children}</span>
+            <span className={truncateLabel ? 'block truncate' : 'block'}>
+              {children}
+            </span>
             {description != null && (
               <span className="block text-ui-14 text-ui-secondary">
                 {description}

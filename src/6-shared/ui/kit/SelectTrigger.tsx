@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useRender } from '@base-ui/react/use-render'
-import { ChevronDown, X } from 'lucide-react'
+import { ChevronDownIcon, CloseIcon } from '@/6-shared/ui/Icons'
 import { cn } from '@/6-shared/ui/shadcn/utils'
 import { FieldAddon, FieldSurface, FieldContent, FieldMessage } from './Field'
 import { IconButton } from './Button'
@@ -20,6 +20,8 @@ export type SelectTriggerProps = useRender.ComponentProps<'button'> & {
   start?: ReactNode
   placeholder?: string
   filled?: boolean
+  /** Full text of a plain value, shown on hover when it is truncated. */
+  valueTitle?: string
   required?: boolean
   readOnly?: boolean
   invalid?: boolean
@@ -38,6 +40,7 @@ export function SelectTrigger(props: SelectTriggerProps) {
     start,
     placeholder,
     filled = false,
+    valueTitle,
     required,
     readOnly,
     disabled,
@@ -117,10 +120,8 @@ export function SelectTrigger(props: SelectTriggerProps) {
         >
           <span
             id={`${controlId}-value`}
-            className={cn(
-              'min-w-0 flex-1 wrap-anywhere',
-              !filled && 'text-ui-placeholder'
-            )}
+            title={filled ? valueTitle : undefined}
+            className={cn('block truncate', !filled && 'text-ui-placeholder')}
           >
             {filled ? children : (placeholder ?? (floating ? '\u00a0' : label))}
           </span>
@@ -164,12 +165,12 @@ export function SelectTrigger(props: SelectTriggerProps) {
                   controlRef.current?.focus()
                 }}
               >
-                <X />
+                <CloseIcon />
               </IconButton>
             </FieldAddon>
           ) : !unavailable ? (
             <FieldAddon kind="icon" className="pointer-events-none">
-              <ChevronDown aria-hidden className="size-5" />
+              <ChevronDownIcon aria-hidden className="size-5" />
             </FieldAddon>
           ) : undefined
         }

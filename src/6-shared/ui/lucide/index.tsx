@@ -1,6 +1,10 @@
 /** Feature code imports semantic names from 6-shared/ui/Icons; choose the Lucide glyph here. */
 import {
+  Archive,
+  ArchiveRestore,
   ArrowDown,
+  ArrowDownLeft,
+  ArrowUpRight,
   ArrowBigDown,
   ArrowRightToLine,
   ArrowLeftFromLine,
@@ -16,7 +20,10 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleAlert,
   CircleCheck,
+  Info,
+  LoaderCircle,
   CircleQuestionMark,
   Copy,
   CornerUpLeft,
@@ -70,6 +77,14 @@ import {
 import { createIcon } from './createIcon'
 
 export type { TIconProps, TIconSize } from './createIcon'
+
+export const ArchiveIcon = createIcon(Archive, 'ArchiveIcon')
+export const UnarchiveIcon = createIcon(ArchiveRestore, 'UnarchiveIcon')
+export const InfoIcon = createIcon(Info, 'InfoIcon')
+export const ErrorIcon = createIcon(CircleAlert, 'ErrorIcon')
+export const LoadingIcon = createIcon(LoaderCircle, 'LoadingIcon')
+export const ArrowDownLeftIcon = createIcon(ArrowDownLeft, 'ArrowDownLeftIcon')
+export const ArrowUpRightIcon = createIcon(ArrowUpRight, 'ArrowUpRightIcon')
 
 export const SyncIcon = createIcon(RefreshCw, 'SyncIcon')
 export const HistoryIcon = createIcon(RotateCcwClock, 'HistoryIcon')

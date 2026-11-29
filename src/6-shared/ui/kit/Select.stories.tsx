@@ -2,7 +2,7 @@ import { usePopup } from '@/6-shared/overlays'
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fireEvent, userEvent, within, waitFor } from 'storybook/test'
-import { Wallet, Landmark, Plus } from 'lucide-react'
+import { EmoneyAccountIcon, AccountIcon, AddIcon } from '@/6-shared/ui/Icons'
 import { Select, type SelectItem } from './Select'
 import { Button } from './Button'
 import { Dialog } from './Dialog'
@@ -16,14 +16,14 @@ const items: SelectItem[] = [
       {
         value: 'daily',
         label: 'Everyday account',
-        start: <Wallet />,
+        start: <EmoneyAccountIcon />,
         description: 'Daily spending',
         end: 'CZK',
       },
       {
         value: 'savings',
         label: 'Savings',
-        start: <Landmark />,
+        start: <AccountIcon />,
         description: 'Long-term reserve',
         end: 'EUR',
       },
@@ -79,6 +79,7 @@ export const Interaction: Story = {
     const canvas = within(canvasElement),
       body = within(canvasElement.ownerDocument.body)
     const trigger = canvas.getByRole('combobox')
+    await expect(within(trigger).getByTitle('Everyday account')).toBeVisible()
     await userEvent.click(trigger)
     const list = await body.findByRole('listbox', { name: 'Account' })
     const options = within(list)
@@ -207,7 +208,7 @@ function Variants() {
         onChange={setValue}
         trigger={
           <Button variant="secondary">
-            <Plus /> Add filter
+            <AddIcon /> Add filter
           </Button>
         }
       />

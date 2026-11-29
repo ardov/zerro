@@ -30,6 +30,10 @@
   .navigation-action[aria-current='page'] .navigation-action-tile {
     background: var(--color-ui-selected);
     color: var(--color-ui-primary);
+
+    & > svg {
+      stroke-width: 2px;
+    }
   }
 
   .navigation-action:focus-visible .navigation-action-tile {

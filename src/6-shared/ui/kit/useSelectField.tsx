@@ -61,6 +61,20 @@ export function useSelectField<T extends string>(props: SelectControlProps<T>) {
     }
   }
 
+  const displayValue = props.trigger
+    ? undefined
+    : props.multiple
+      ? props.renderValue
+        ? props.renderValue(selectedItems)
+        : values.length > 1
+          ? (props.selectionLabel?.(values.length) ??
+            `Selected: ${values.length}`)
+          : (selected?.label ?? values[0])
+      : props.renderValue
+        ? props.renderValue(selected)
+        : (selected?.label ?? props.value)
+  const valueTitle = typeof displayValue === 'string' ? displayValue : undefined
+
   const triggerProps = {
     ref: props.ref,
     'aria-label': props.trigger
@@ -77,6 +91,7 @@ export function useSelectField<T extends string>(props: SelectControlProps<T>) {
         className={props.className}
         style={props.style}
         filled={values.length > 0}
+        valueTitle={valueTitle}
         surfaceRef={setSurface}
         disabled={props.disabled}
         readOnly={props.readOnly}
@@ -90,18 +105,6 @@ export function useSelectField<T extends string>(props: SelectControlProps<T>) {
       />
     ),
   }
-  const displayValue = props.trigger
-    ? undefined
-    : props.multiple
-      ? props.renderValue
-        ? props.renderValue(selectedItems)
-        : values.length > 1
-          ? (props.selectionLabel?.(values.length) ??
-            `Selected: ${values.length}`)
-          : (selected?.label ?? values[0])
-      : props.renderValue
-        ? props.renderValue(selected)
-        : (selected?.label ?? props.value)
 
   const requestedWidth =
     typeof props.popupMinWidth === 'number'
@@ -135,6 +138,7 @@ export function useSelectField<T extends string>(props: SelectControlProps<T>) {
         indent={item.indent}
         start={item.start}
         end={item.end}
+        truncateLabel={item.truncateLabel}
         description={item.description}
         reserveStart={reserveStart}
       />

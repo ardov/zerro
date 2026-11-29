@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { Globe } from 'lucide-react'
+import { GlobeIcon } from '@/6-shared/ui/Icons'
 import { Favicon } from './Favicon'
 
 const meta = {
@@ -7,7 +7,7 @@ const meta = {
   component: Favicon,
   tags: ['autodocs'],
   parameters: { layout: 'centered' },
-  args: { domain: 'github.com', fallback: <Globe size={20} /> },
+  args: { domain: 'github.com', fallback: <GlobeIcon size={20} /> },
 } satisfies Meta<typeof Favicon>
 export default meta
 type Story = StoryObj<typeof meta>
