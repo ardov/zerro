@@ -208,7 +208,36 @@ function topologicalOrder(): TDataEntityKey[] {
   return order
 }
 
+const idTypes = {
+  country: 'number',
+  company: 'number',
+  user: 'number',
+  instrument: 'number',
+  merchant: 'string',
+  account: 'string',
+  tag: 'string',
+  budget: 'string',
+  reminder: 'string',
+  reminderMarker: 'string',
+  transaction: 'string',
+} as const satisfies {
+  [K in TDataEntityKey]: TDataStore[K][keyof TDataStore[K]] extends {
+    id: number
+  }
+    ? 'number'
+    : 'string'
+}
+
+export function dataValueType(value: unknown): string {
+  if (value === null) return 'null'
+  if (Array.isArray(value)) return 'array'
+  return typeof value
+}
+
 export type TReferenceIssue = {
+  reason: 'missing_field' | 'invalid_type' | 'missing_reference'
+  expected: string
+  actual: string
   reference: TEntityReference
   path: string
   message: string
@@ -216,17 +245,50 @@ export type TReferenceIssue = {
 
 export function eachReferenceIssue(
   store: TDataStore,
-  visit: (issue: TReferenceIssue) => void
+  visit: (issue: TReferenceIssue) => void,
+  {
+    previous,
+    includeCompatible = false,
+  }: { previous?: TDataStore; includeCompatible?: boolean } = {}
 ): void {
   dataEntityKeys.forEach(key => {
     const references = referencesFrom(key)
     if (!references.length) return
+    const oldRows = previous?.[key] as Record<string, unknown> | undefined
+    const changedTargets = previous
+      ? references.filter(ref => previous[ref.to] !== store[ref.to])
+      : references
+    if (oldRows === store[key] && !changedTargets.length) return
     Object.values(store[key]).forEach((row, index) => {
-      references.forEach(reference => {
-        checkReference(store, reference, row as TRowLike, key, index, visit)
+      const relevant = oldRows?.[row.id] === row ? changedTargets : references
+      relevant.forEach(reference => {
+        checkReference(
+          store,
+          reference,
+          row as TRowLike,
+          key,
+          index,
+          visit,
+          includeCompatible
+        )
       })
     })
   })
+}
+
+const rowDetailPrefix = ' (row.id='
+
+export function withRowDetails(
+  summary: string,
+  id: unknown,
+  details?: string
+): string {
+  return `${summary}${rowDetailPrefix}${formatReferenceValue(id)}${details ? `, ${details}` : ''})`
+}
+
+export function reportableRecoveryReason(reason: string): string {
+  const start = reason.indexOf(rowDetailPrefix)
+  return start < 0 ? reason : reason.slice(0, start)
 }
 
 function checkReference(
@@ -235,43 +297,88 @@ function checkReference(
   row: TRowLike,
   key: TDataEntityKey,
   rowIndex: number,
-  visit: (issue: TReferenceIssue) => void
+  visit: (issue: TReferenceIssue) => void,
+  includeCompatible: boolean
 ): void {
   const value = row[reference.field]
-  const present = (id: unknown) => hasRow(store, reference.to, id)
-  // Built only for an issue: most references resolve.
-  const pathOf = (suffix = '') =>
-    `${key}[${rowIndex}].${reference.field}${suffix}`
-
-  if (reference.many) {
-    if (value === null || value === undefined) return
-    if (!Array.isArray(value)) {
-      const path = pathOf()
-      visit({ reference, path, message: `${path} is invalid` })
-      return
-    }
-    value.forEach((item, index) => {
-      if (!present(item)) {
-        const path = pathOf(`[${index}]`)
-        visit({
-          reference,
-          path,
-          message: `${path} references a missing entity`,
-        })
-      }
-    })
-    return
-  }
-
-  if (isEmptyReference(reference, value, row)) return
-  if (!present(value)) {
-    const path = pathOf()
+  const expectedId = idTypes[reference.to]
+  function report(
+    reason: TReferenceIssue['reason'],
+    field: string,
+    actual: unknown,
+    expected: string,
+    unresolved: boolean
+  ) {
+    // Existing snapshots can omit a category list or resolve an ID through key coercion.
+    if (!unresolved && !includeCompatible) return
+    const path = `${key}[${rowIndex}].${field}`
+    const actualType = dataValueType(actual)
+    const problem =
+      reason === 'missing_reference'
+        ? 'references a missing entity'
+        : reason === 'missing_field'
+          ? `is missing (expected ${expected})`
+          : `has type ${actualType} (expected ${expected})`
+    const target = `${reference.to}.id${expected === 'array' ? '[]' : ''}`
+    const message = withRowDetails(
+      `${path} ${problem}`,
+      row.id,
+      `${field}=${reason === 'missing_field' ? '<missing>' : formatReferenceValue(actual)}, target=${target}`
+    )
     visit({
       reference,
       path,
-      message: `${path} references a missing entity`,
+      message,
+      reason,
+      actual: actualType,
+      expected,
     })
   }
+
+  function checkId(field: string, id: unknown) {
+    const present = hasRow(store, reference.to, id)
+    if (typeof id !== expectedId)
+      report('invalid_type', field, id, expectedId, !present)
+    else if (!present) report('missing_reference', field, id, expectedId, true)
+  }
+
+  if (isEmptyReference(reference, value, row)) return
+  if (value === undefined && !Object.hasOwn(row, reference.field)) {
+    report(
+      'missing_field',
+      reference.field,
+      undefined,
+      reference.many ? 'array' : expectedId,
+      !reference.many
+    )
+    return
+  }
+  if (reference.many) {
+    if (!Array.isArray(value)) {
+      report(
+        'invalid_type',
+        reference.field,
+        value,
+        'array',
+        value !== undefined
+      )
+      return
+    }
+    value.forEach((item, index) =>
+      checkId(`${reference.field}[${index}]`, item)
+    )
+    return
+  }
+  checkId(reference.field, value)
+}
+
+function formatReferenceValue(value: unknown): string {
+  if (value === undefined) return 'undefined'
+  if (value === null) return 'null'
+  if (typeof value === 'string') return JSON.stringify(value)
+  if (Array.isArray(value)) return '<array>'
+  if (typeof value === 'object') return '<object>'
+  return String(value)
 }
 
 function isEmptyReference(

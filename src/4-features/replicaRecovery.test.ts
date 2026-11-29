@@ -2,10 +2,7 @@ import 'fake-indexeddb/auto'
 import { configureStore } from '@reduxjs/toolkit'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TNormalizedPatch, TUser } from '@/6-shared/types'
-import {
-  captureError,
-  captureMerchantUserWarnings,
-} from '@/6-shared/diagnostics'
+import { captureError, captureDataWarnings } from '@/6-shared/diagnostics'
 import { replicaStorage } from '@/6-shared/api/replicaStorage'
 import { rootReducer } from '@/store/rootReducer'
 import {
@@ -36,7 +33,7 @@ vi.mock('@/6-shared/api/syncDiff', () => ({ sync: syncMock }))
 vi.mock('@/6-shared/analytics', () => ({ track: vi.fn() }))
 vi.mock('@/6-shared/diagnostics', () => ({
   captureError: vi.fn(),
-  captureMerchantUserWarnings: vi.fn(),
+  captureDataWarnings: vi.fn(),
 }))
 vi.mock('@/6-shared/api/replicaStorage', async importOriginal => {
   const actual =
@@ -106,6 +103,48 @@ async function seed(country: TUser['country'], outbox = [pending]) {
 }
 
 describe('replica recovery across persisted reloads', () => {
+  it('shows the failing transaction locally and updates the reason after a full reload', async () => {
+    const transaction = makeTransaction({
+      id: 'purchase',
+      user: 7,
+      incomeAccount: 'cash',
+      outcomeAccount: 'cash',
+      opOutcomeInstrument: 0,
+    })
+    const response = { ...familyResponse(null), transaction: [transaction] }
+    const base = applyPatch(makeStore(), response)
+    await replicaStorage.commitCanonical({
+      before: base,
+      after: base,
+      outbox: [],
+      pushed: false,
+      checkpointReason: 'full-sync',
+    })
+    const app = newApp()
+    await app.dispatch(loadLocalData())
+    const path = 'transaction[0].opOutcomeInstrument'
+    expect(app.getState().data.journalRecoveryReason).toBe(
+      `${path} references a missing entity (row.id="purchase", opOutcomeInstrument=0, target=instrument.id)`
+    )
+    expect(captureError).toHaveBeenCalledWith(
+      new Error(
+        `Local journal recovery required: ${path} references a missing entity`
+      )
+    )
+
+    Reflect.deleteProperty(transaction, 'opOutcomeInstrument')
+    syncMock.mockResolvedValueOnce({ data: response })
+    await app.dispatch(reloadData())
+    expect(app.getState().data.journalRecoveryReason).toBe(
+      `${path} is missing (expected number) (row.id="purchase", opOutcomeInstrument=<missing>, target=instrument.id)`
+    )
+    expect(captureError).toHaveBeenCalledWith(
+      new Error(
+        `Full reload journal recovery required: ${path} is missing (expected number)`
+      )
+    )
+  })
+
   it.each([undefined, null, 999])(
     'preserves a merchant with user %s through local load, recovery, pull and push',
     async user => {
@@ -146,7 +185,7 @@ describe('replica recovery across persisted reloads', () => {
           account: { cash: { title: 'Wallet' } },
         },
       })
-      expect(captureMerchantUserWarnings).toHaveBeenCalledWith(base, 'local')
+      expect(captureDataWarnings).toHaveBeenCalledWith(base, 'local')
       app.dispatch(undoClientCommand())
       expect(app.getState().data.current.account.cash.title).toBe('Cash')
       app.dispatch(redoClientCommand())
@@ -163,10 +202,7 @@ describe('replica recovery across persisted reloads', () => {
       await app.dispatch(reloadData())
       await waitForPersistedReplica()
       expect(app.getState().sync.lastResult?.isSuccessful).toBe(true)
-      expect(captureMerchantUserWarnings).toHaveBeenCalledWith(
-        base,
-        'full-reload'
-      )
+      expect(captureDataWarnings).toHaveBeenCalledWith(base, 'full-reload')
       const reopened = newApp()
       await reopened.dispatch(loadLocalData())
       expect(reopened.getState().data.current.merchant.shop).toEqual(merchant)
@@ -177,9 +213,10 @@ describe('replica recovery across persisted reloads', () => {
 
       syncMock.mockResolvedValueOnce({ data: { serverTimestamp: 200_000 } })
       await reopened.dispatch(refreshData())
-      expect(captureMerchantUserWarnings).toHaveBeenCalledWith(
+      expect(captureDataWarnings).toHaveBeenCalledWith(
         reopened.getState().data.base,
-        'pull'
+        'pull',
+        expect.anything()
       )
       syncMock.mockImplementationOnce(async (_token, _endpoint, patch) => ({
         data: { ...patch, serverTimestamp: 300_000 },
@@ -189,9 +226,10 @@ describe('replica recovery across persisted reloads', () => {
       expect(reopened.getState().sync.lastResult?.isSuccessful).toBe(true)
       expect(reopened.getState().data.outbox).toEqual([])
       expect(reopened.getState().data.current.merchant.shop).toEqual(merchant)
-      expect(captureMerchantUserWarnings).toHaveBeenCalledWith(
+      expect(captureDataWarnings).toHaveBeenCalledWith(
         reopened.getState().data.base,
-        'push'
+        'push',
+        expect.anything()
       )
       expect(captureError).not.toHaveBeenCalled()
     }
@@ -255,7 +293,8 @@ describe('replica recovery across persisted reloads', () => {
         base,
         outbox: [pending],
         journalRecoveryRequired: true,
-        journalRecoveryReason: 'user[0].country references a missing entity',
+        journalRecoveryReason:
+          'user[0].country references a missing entity (row.id=7, country=999, target=country.id)',
         outboxRecoveryReason: null,
       })
       expect(app.getState().sync.lastResult?.isSuccessful).toBe(false)
@@ -310,7 +349,8 @@ describe('replica recovery across persisted reloads', () => {
     await waitForPersistedReplica()
     expect(app.getState().data).toMatchObject({
       journalRecoveryRequired: true,
-      outboxRecoveryReason: 'account[0].instrument references a missing entity',
+      outboxRecoveryReason:
+        'account[0].instrument references a missing entity (row.id="cash", instrument=999, target=instrument.id)',
       outbox: [],
       current: { account: { cash: { instrument: 1 } } },
     })

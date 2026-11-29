@@ -4,7 +4,7 @@ import { captureError } from '@/6-shared/diagnostics'
 
 vi.mock('@/6-shared/diagnostics', () => ({
   captureError: vi.fn(),
-  captureMerchantUserWarnings: vi.fn(),
+  captureDataWarnings: vi.fn(),
 }))
 
 const { storageMock } = vi.hoisted(() => ({
@@ -299,7 +299,7 @@ describe('loadLocalData', () => {
     expect(dataState.outboxRecoveryReason).toBeNull()
     expect(dataState.journalRecoveryRequired).toBe(true)
     expect(dataState.journalRecoveryReason).toBe(
-      'user[0].country references a missing entity'
+      'user[0].country references a missing entity (row.id=7, country=999, target=country.id)'
     )
     expect(captureError).toHaveBeenCalledWith(
       expect.objectContaining({
