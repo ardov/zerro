@@ -5,6 +5,11 @@ import {
   formatAmountExpression,
 } from './amountExpression'
 
+it('rounds adjustment expressions to four decimal places', () => {
+  expect(amountFromExpression('0.0003/2', 0, 4)).toBe(0.0002)
+  expect(amountFromExpression('-0.00145', 0, 4)).toBe(-0.0014)
+})
+
 describe('cleanAmountInput', () => {
   it('keeps digits, separators and the four operators', () => {
     expect(cleanAmountInput('12.5+3*2-1/4')).toBe('12.5+3*2-1/4')

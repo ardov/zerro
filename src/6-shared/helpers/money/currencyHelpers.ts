@@ -6,26 +6,31 @@ export function unitsPerWhole(symbol: string | undefined): number {
   return symbol && /^[μµ]/u.test(symbol) ? 1_000_000 : 1
 }
 
-/** Half-cent ties go toward positive infinity. Keep this in sync with zerro-core/internal/domain/foundation/numbers.ts. */
+/** Midpoint ties go toward positive infinity. Keep this in sync with
+ * zerro-core/internal/domain/foundation/numbers.ts. */
 export function round(amount: number): number {
+  return roundToPrecision(amount, 2)
+}
+
+export function roundToPrecision(amount: number, precision: 2 | 4): number {
   if (!Number.isFinite(amount)) return amount
   if (amount === 0) return 0
-  // Away from a half-cent, multiplication is safely within the rounding margin.
-  const cents = amount * 100
-  const whole = Math.round(cents)
-  const margin = Math.max(1e-9, Math.abs(cents) * 8 * Number.EPSILON)
+  const scale = precision === 2 ? 100 : 10_000
+  const scaled = amount * scale
+  const whole = Math.round(scaled)
+  const margin = Math.max(1e-9, Math.abs(scaled) * 8 * Number.EPSILON)
   if (
-    Math.abs(cents) < 2 ** 52 &&
-    Math.abs(Math.abs(cents - whole) - 0.5) > margin
+    Math.abs(scaled) < 2 ** 52 &&
+    Math.abs(Math.abs(scaled - whole) - 0.5) > margin
   ) {
-    return whole / 100 + 0
+    return whole / scale + 0
   }
   // Shift the printed decimal near ties: 1.005 * 100 falls below 100.5 in binary.
-  const shifted = Number(`${amount}e2`)
+  const shifted = Number(`${amount}e${precision}`)
   // At this point only large amounts can print with an exponent. They are
   // already whole numbers.
   if (!Number.isFinite(shifted)) return amount
-  const rounded = Number(`${Math.round(shifted)}e-2`)
+  const rounded = Number(`${Math.round(shifted)}e-${precision}`)
   return Number.isFinite(rounded) ? rounded : amount
 }
 

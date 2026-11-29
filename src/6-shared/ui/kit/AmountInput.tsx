@@ -1,5 +1,8 @@
 import { useImperativeHandle, type ReactNode } from 'react'
-import { formatMoney } from '@/6-shared/helpers/money/format'
+import {
+  formatAmountToFourDecimals,
+  formatMoney,
+} from '@/6-shared/helpers/money/format'
 import { useAmountExpression } from './useAmountExpression'
 import { cn } from '@/6-shared/ui/shadcn/utils'
 import { Button } from './Button'
@@ -17,6 +20,7 @@ type AmountEditingProps = {
   onCommit?: (value: number) => void
   selectOnFocus?: boolean
   operators?: boolean
+  precision?: 2 | 4
 }
 
 export type AmountInputProps = Omit<
@@ -68,6 +72,7 @@ function AmountEditor(
     onEnter,
     onCommit,
     selectOnFocus = false,
+    precision = 2,
     operators: showOperators,
     presentation,
     ref,
@@ -95,7 +100,11 @@ function AmountEditor(
     onEnter,
     onCommit,
     selectOnFocus,
-    format: amount => formatMoney(amount, null, 'ifAny'),
+    precision,
+    format:
+      precision === 4
+        ? formatAmountToFourDecimals
+        : amount => formatMoney(amount, null, 'ifAny'),
     onFocus,
     onBlur,
     onBeforeInput,

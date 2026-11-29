@@ -1,4 +1,4 @@
-import { round } from '@/6-shared/helpers/money/currencyHelpers'
+import { roundToPrecision } from '@/6-shared/helpers/money/currencyHelpers'
 import {
   groupMoneyInteger,
   moneyDecimalSeparator,
@@ -29,12 +29,18 @@ export function formatAmountExpression(text: string): string {
 }
 
 /** Evaluate partial input, round only the final result, and preserve the last valid amount on parse or overflow errors. */
-export function amountFromExpression(text: string, fallback: number): number {
+export function amountFromExpression(
+  text: string,
+  fallback: number,
+  precision: 2 | 4 = 2
+): number {
   try {
     const computed = evalExpression(
       text.replace(/[-+*/]*$/g, '').replace(/^[+*/]*/g, '')
     )
-    return Number.isFinite(computed) ? round(computed) || 0 : fallback
+    return Number.isFinite(computed)
+      ? roundToPrecision(computed, precision)
+      : fallback
   } catch {
     return fallback
   }

@@ -12,6 +12,9 @@ const subcentFormat = new Intl.NumberFormat('ru-RU', {
   useGrouping: false,
   maximumSignificantDigits: 2,
 })
+export const formatAmountToFourDecimals = new Intl.NumberFormat('ru-RU', {
+  maximumFractionDigits: 4,
+}).format
 const moneySeparator = '\u00a0'
 export const moneyDecimalSeparator = ','
 

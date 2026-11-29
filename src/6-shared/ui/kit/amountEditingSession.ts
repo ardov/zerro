@@ -32,7 +32,12 @@ export function createAmountSession(
 
 type Action =
   | { type: 'receive'; amount: number; expression: string }
-  | { type: 'edit'; expression: string; selection: AmountSelection }
+  | {
+      type: 'edit'
+      expression: string
+      selection: AmountSelection
+      precision?: 2 | 4
+    }
   | { type: 'finish'; expression: string }
   | { type: 'undo' }
   | { type: 'redo' }
@@ -71,7 +76,11 @@ export function transitionAmountSession(
       expression: action.expression,
       amount:
         action.type === 'edit' && changed
-          ? amountFromExpression(action.expression, current.amount)
+          ? amountFromExpression(
+              action.expression,
+              current.amount,
+              action.precision
+            )
           : current.amount,
       selection:
         action.type === 'edit'

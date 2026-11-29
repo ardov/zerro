@@ -19,6 +19,7 @@ export type UseAmountExpressionOptions = {
   onChange: (value: number) => void
   onEnter?: (value: number) => void
   onCommit?: (value: number) => void
+  precision?: 2 | 4
   format: (value: number) => string
   /** Select the whole amount when the field is entered, so the first
    * keystroke replaces it rather than appending to it. */
@@ -43,6 +44,7 @@ export function useAmountExpression(options: UseAmountExpressionOptions) {
     onEnter,
     onCommit,
     format,
+    precision,
     selectOnFocus = true,
     onFocus,
     onBlur,
@@ -111,6 +113,7 @@ export function useAmountExpression(options: UseAmountExpressionOptions) {
         session,
         {
           type: 'edit',
+          precision,
           expression,
           selection: nextSelection,
         },
