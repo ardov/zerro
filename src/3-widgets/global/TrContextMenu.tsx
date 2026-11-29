@@ -12,14 +12,17 @@ import { core } from '@/zerro-core/redux'
 
 import { useTranslation } from 'react-i18next'
 import { TransactionCopy } from '../transaction/TransactionPreview'
+import {
+  transactionCounterparty,
+  type CounterpartyClause,
+} from '../transaction/relatedTransactionFilters'
 
 export type TransactionMenuProps = {
   id: TTransactionId
   anchor: MenuSurfaceProps['anchor']
   onSelectSimilar?: (changed: TTransaction['changed']) => void
   onMarkOlderViewed?: () => void
-  onFilterMerchant?: (id: string) => void
-  onSearchPayee?: (name: string) => void
+  onFilterCounterparty?: (clause: CounterpartyClause) => void
 }
 
 export const TransactionMenu: FC<TransactionMenuProps> = props => {
@@ -28,8 +31,7 @@ export const TransactionMenu: FC<TransactionMenuProps> = props => {
     anchor,
     onSelectSimilar,
     onMarkOlderViewed,
-    onFilterMerchant,
-    onSearchPayee,
+    onFilterCounterparty,
   } = props
   const { t } = useTranslation('transactionContextMenu')
   const { controller } = useAsked<void>()
@@ -47,19 +49,17 @@ export const TransactionMenu: FC<TransactionMenuProps> = props => {
       label: t('copy'),
       onSelect: () => ask(<TransactionCopy transaction={transaction} />),
     })
-    const merchant = transaction.merchant && merchants[transaction.merchant]
-    if (merchant && onFilterMerchant) {
+    const counterparty = transactionCounterparty(transaction, merchants)
+    if (counterparty && onFilterCounterparty) {
       items.push({
-        id: 'filterMerchant',
-        label: t('filterMerchant', { name: merchant.title }),
-        onSelect: () => onFilterMerchant(merchant.id),
-      })
-    } else if (!transaction.merchant && transaction.payee && onSearchPayee) {
-      const name = transaction.payee
-      items.push({
-        id: 'searchPayee',
-        label: t('searchPayee', { name }),
-        onSelect: () => onSearchPayee(name),
+        id: 'filterCounterparty',
+        label: t(
+          counterparty.clause.kind === 'search'
+            ? 'searchPayee'
+            : 'filterMerchant',
+          { name: counterparty.title }
+        ),
+        onSelect: () => onFilterCounterparty(counterparty.clause),
       })
     }
     const viewed = core.transactions.isViewed(transaction)

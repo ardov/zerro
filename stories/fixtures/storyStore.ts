@@ -184,6 +184,7 @@ export function makeStoryStore(scenario: StoryScenario = 'demo') {
               ...expense,
               id: 'other',
               merchant: 'other',
+              originalPayee: 'Legacy café',
               comment: 'Lunch elsewhere',
             }),
             legacy: makeTransaction({

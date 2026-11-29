@@ -182,7 +182,7 @@ export const DirectionSeparators: Story = {
           core.transactions.TrType.OutcomeDebt,
         ].map(trType => (
           <div key={trType} data-testid={trType}>
-            <Accounts tr={tr} trType={trType} onPayeeClick={() => {}} />
+            <Accounts tr={tr} trType={trType} onFilterCounterparty={() => {}} />
           </div>
         ))}
         <div data-testid="equal-amounts">
@@ -200,7 +200,7 @@ export const DirectionSeparators: Story = {
           <Accounts
             tr={{ ...tr, outcomeAccount: null }}
             trType={core.transactions.TrType.OutcomeDebt}
-            onPayeeClick={() => {}}
+            onFilterCounterparty={() => {}}
           />
         </div>
       </div>

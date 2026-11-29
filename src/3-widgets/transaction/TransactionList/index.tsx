@@ -25,6 +25,7 @@ import { Transaction } from './Transaction'
 import { TransactionMenu } from '@/3-widgets/global/TrContextMenu'
 import { useAsk } from '@/6-shared/overlays'
 import { useAppDispatch, useAppSelector } from '@/store'
+import type { CounterpartyClause } from '../relatedTransactionFilters'
 
 export type TTransactionListProps = {
   onTrOpen?: (id: TTransactionId) => void
@@ -71,11 +72,12 @@ export const TransactionList: FC<TTransactionListProps> = props => {
     checked: checkedIds,
     onCheckedChange: setChecked,
   } = view
-  const onFilterByMerchant = useCallback(
-    (merchant: string) => {
-      onQueryChange(upsertFilter(query, { kind: 'merchant', ids: [merchant] }))
+  const onFilterCounterparty = useCallback(
+    (clause: CounterpartyClause) => {
+      if (clause.kind === 'search') onSearchChange(clause.value)
+      else onQueryChange(upsertFilter(query, clause))
     },
-    [onQueryChange, query]
+    [onSearchChange, onQueryChange, query]
   )
 
   const { transactions: trList, quickFilters, setPreview, previewing } = list
@@ -173,20 +175,12 @@ export const TransactionList: FC<TTransactionListProps> = props => {
         <TransactionMenu
           id={id}
           anchor={getEventAnchor(e)}
-          onFilterMerchant={hideFilter ? undefined : onFilterByMerchant}
-          onSearchPayee={hideFilter ? undefined : onSearchChange}
+          onFilterCounterparty={hideFilter ? undefined : onFilterCounterparty}
           onSelectSimilar={onSelectSimilar}
           onMarkOlderViewed={() => onMarkOlderViewed(id)}
         />
       ),
-    [
-      ask,
-      onSelectSimilar,
-      onMarkOlderViewed,
-      hideFilter,
-      onFilterByMerchant,
-      onSearchChange,
-    ]
+    [ask, onSelectSimilar, onMarkOlderViewed, hideFilter, onFilterCounterparty]
   )
 
   const checkedSet = useMemo(() => new Set(checked), [checked])
@@ -203,10 +197,9 @@ export const TransactionList: FC<TTransactionListProps> = props => {
         onOpen={onTrOpen}
         onToggle={toggleTransaction}
         onContextMenu={onContextMenu}
-        onFilterMerchant={
-          hideFilter || isMobile ? undefined : onFilterByMerchant
+        onFilterCounterparty={
+          hideFilter || isMobile ? undefined : onFilterCounterparty
         }
-        onSearchPayee={hideFilter || isMobile ? undefined : onSearchChange}
       />
     ),
     [
@@ -218,8 +211,7 @@ export const TransactionList: FC<TTransactionListProps> = props => {
       onContextMenu,
       hideFilter,
       isMobile,
-      onFilterByMerchant,
-      onSearchChange,
+      onFilterCounterparty,
     ]
   )
 

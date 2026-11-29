@@ -7,6 +7,7 @@ import { core } from '@/zerro-core/redux'
 
 import { useAppSelector } from '@/store'
 import { Symbol, Tags, Amounts, Info, Accounts } from './Transaction.Components'
+import type { CounterpartyClause } from '../../relatedTransactionFilters'
 
 import './Transaction.css'
 
@@ -15,8 +16,7 @@ export type TTransactionProps = {
   isChecked: boolean
   isOpened: boolean
   isInSelectionMode: boolean
-  onFilterMerchant?: (id: string) => void
-  onSearchPayee?: (payee: string) => void
+  onFilterCounterparty?: (clause: CounterpartyClause) => void
   onOpen?: (id: TTransactionId) => void
   onToggle?: (id: TTransactionId, extendRange?: boolean) => void
   onContextMenu?: (
@@ -36,8 +36,7 @@ export const Transaction = React.memo(function Transaction(
     onOpen,
     onToggle,
     onContextMenu,
-    onFilterMerchant,
-    onSearchPayee,
+    onFilterCounterparty,
   } = props
 
   const propsToPass = useContextMenu({
@@ -55,12 +54,6 @@ export const Transaction = React.memo(function Transaction(
   }
   const trType = getTrType(tr)
   const { deleted } = tr
-  const onPayeeClick =
-    tr.merchant && onFilterMerchant
-      ? () => onFilterMerchant(tr.merchant!)
-      : !tr.merchant && tr.payee && onSearchPayee
-        ? () => onSearchPayee(tr.payee!)
-        : undefined
 
   return (
     <div
@@ -83,8 +76,8 @@ export const Transaction = React.memo(function Transaction(
           <Amounts {...{ tr, trType }} />
         </div>
         <div className="transaction-line mt-1 flex text-body-sm text-ui-secondary">
-          <Info {...{ tr, trType, onPayeeClick }} />
-          <Accounts {...{ tr, trType, onPayeeClick }} />
+          <Info {...{ tr, trType, onFilterCounterparty }} />
+          <Accounts {...{ tr, trType, onFilterCounterparty }} />
         </div>
       </div>
     </div>

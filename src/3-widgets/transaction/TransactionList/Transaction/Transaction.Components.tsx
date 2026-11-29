@@ -15,6 +15,10 @@ import { useAppSelector } from '@/store'
 import { core } from '@/zerro-core/redux'
 
 import { SmartAmount } from '@/3-widgets/Amount'
+import {
+  transactionCounterparty,
+  type CounterpartyClause,
+} from '../../relatedTransactionFilters'
 
 type HTMLDivProps = React.DetailedHTMLProps<
   React.HTMLAttributes<HTMLDivElement>,
@@ -189,13 +193,17 @@ export const Amounts: FC<TrElementProps> = ({ tr, trType, ...rest }) => {
   }
 }
 
-type InfoProps = TrElementProps & { onPayeeClick?: () => void }
+type PayeeProps = {
+  tr: TTransaction
+  onFilterCounterparty?: (clause: CounterpartyClause) => void
+}
+type InfoProps = TrElementProps & PayeeProps
 
-export const Info: FC<InfoProps> = ({ tr, trType, onPayeeClick }) => {
+export const Info: FC<InfoProps> = ({ tr, trType, onFilterCounterparty }) => {
   return (
     <InfoWrapper>
       {trType !== 'incomeDebt' && trType !== 'outcomeDebt' && (
-        <Payee payee={tr.payee} merchant={tr.merchant} onClick={onPayeeClick} />
+        <Payee {...{ tr, onFilterCounterparty }} />
       )}
       {!!tr.comment && <span title={tr.comment}>{tr.comment}</span>}
     </InfoWrapper>
@@ -205,7 +213,7 @@ export const Info: FC<InfoProps> = ({ tr, trType, onPayeeClick }) => {
 export const Accounts: FC<InfoProps> = ({
   tr,
   trType,
-  onPayeeClick,
+  onFilterCounterparty,
   ...rest
 }) => {
   switch (trType) {
@@ -232,21 +240,13 @@ export const Accounts: FC<InfoProps> = ({
       return (
         <AmountsWrapper type="transfer" {...rest}>
           <Account id={tr.outcomeAccount} />
-          <Payee
-            payee={tr.payee}
-            merchant={tr.merchant}
-            onClick={onPayeeClick}
-          />
+          <Payee {...{ tr, onFilterCounterparty }} />
         </AmountsWrapper>
       )
     case 'incomeDebt':
       return (
         <AmountsWrapper type="transfer" {...rest}>
-          <Payee
-            payee={tr.payee}
-            merchant={tr.merchant}
-            onClick={onPayeeClick}
-          />
+          <Payee {...{ tr, onFilterCounterparty }} />
           <Account id={tr.incomeAccount} />
         </AmountsWrapper>
       )
@@ -264,25 +264,20 @@ const Account: FC<{ id: string | null }> = ({ id, ...rest }) => {
   return <span {...rest}>{account.title}</span>
 }
 
-const Payee: FC<{
-  payee: string | null
-  merchant: string | null
-  onClick?: () => void
-}> = ({ payee, merchant, onClick }) => {
-  const merchants = core.merchants.useAll()
-  if (!payee && !merchant) return null
-  const name = (merchant && merchants[merchant]?.title) || payee
-  if (!onClick) return <span>{name}</span>
+const Payee: FC<PayeeProps> = ({ tr, onFilterCounterparty }) => {
+  const counterparty = transactionCounterparty(tr, core.merchants.useAll())
+  if (!counterparty) return null
+  if (!onFilterCounterparty) return <span>{counterparty.title}</span>
   return (
     <button
       type="button"
       className="relative cursor-pointer border-0 bg-transparent p-0 text-inherit hover:text-ui-primary focusable after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-current after:opacity-20"
       onClick={event => {
         event.stopPropagation()
-        onClick()
+        onFilterCounterparty(counterparty.clause)
       }}
     >
-      {name}
+      {counterparty.title}
     </button>
   )
 }

@@ -345,11 +345,21 @@ export const SearchAndMerchant: Story = {
       await body.findByText('Search for “Legacy café”', { exact: true })
     )
     await waitFor(() =>
-      expect(canvas.queryByText('Lunch groceries')).toBeNull()
+      expect(canvas.queryByText('Dinner groceries')).toBeNull()
     )
-    await expect(
-      canvas.getAllByRole('button', { name: 'Legacy café' })[0]
-    ).toBeInTheDocument()
+    expect(canvas.getByText('Lunch elsewhere')).toBeVisible()
+    expect(canvas.getByText('Coffee')).toBeVisible()
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Remove Legacy café' })
+    )
+    await canvas.findByText('Dinner groceries')
+    if (window.innerWidth >= 900) {
+      await userEvent.click(canvas.getByRole('button', { name: 'Legacy café' }))
+      await waitFor(() =>
+        expect(canvas.queryByText('Dinner groceries')).toBeNull()
+      )
+      expect(canvas.getByText('Lunch elsewhere')).toBeVisible()
+    }
   },
 }
 
