@@ -53,6 +53,7 @@ export type TCommandLabelArgs = {
 
 export type TCommandLabel = {
   verb: TCommandVerb
+  origin?: 'agent'
   args?: TCommandLabelArgs
 }
 
@@ -64,6 +65,7 @@ export function sanitizeCommandLabel(
 ): TCommandLabel | undefined {
   if (!isRecord(value) || !verbSet.has(value.verb as string)) return undefined
   const label: TCommandLabel = { verb: value.verb as TCommandVerb }
+  if (value.origin === 'agent') label.origin = 'agent'
   const args = sanitizeArgs(value.args)
   if (args) label.args = args
   return label

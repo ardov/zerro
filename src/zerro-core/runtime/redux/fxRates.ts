@@ -11,3 +11,8 @@ export const selectRates = fromGraph(graph.fxRates)
 export const selectGetter = fromGraph(graph.fxRatesGetter)
 export const selectConvertFx = fromGraph(graph.convertFx)
 export type { TFxRates } from '../../internal/domain/zerro'
+export {
+  convertFx as convert,
+  convertFxUnrounded as convertUnrounded,
+  type TFxAmount,
+} from '../../internal/domain/zenmoney/model/money'

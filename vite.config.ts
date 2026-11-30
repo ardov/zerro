@@ -26,6 +26,7 @@ export default defineConfig({
         // Install the complete app, including assets on screens not visited yet.
         globPatterns: [
           '**/*.{js,wasm,css,html,svg,png,jpg,jpeg,webp,avif,gif,ico,woff,woff2,ttf,otf}',
+          'agent-guide.md',
           'manifest.json',
         ],
         maximumFileSizeToCacheInBytes: 3_000_000,

@@ -202,7 +202,8 @@ function commandTitle(command: TCommand, t: TFunction<'history'>): string {
   const label = command.label
   if (!label) return t('unnamedChange')
   const verb = t(commandVerbLabelKeys[label.verb])
-  return label.args?.name ? `${verb} · ${label.args.name}` : verb
+  const title = label.args?.name ? `${verb} · ${label.args.name}` : verb
+  return label.origin === 'agent' ? `${t('agentOrigin')} · ${title}` : title
 }
 
 function rowKey(row: THistoryRow): string {

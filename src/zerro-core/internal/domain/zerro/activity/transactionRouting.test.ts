@@ -160,6 +160,38 @@ describe('routeTransactionToActivity', () => {
     })
   })
 
+  it('routes nothing for an old debt row without a counterparty', () => {
+    const context = makeContext({ debtAccountId: 'debt' })
+    for (const payee of ['', null, '  '])
+      expect(
+        routeTransactionToActivity(
+          makeTransaction({
+            income: 50,
+            incomeAccount: 'debt',
+            outcome: 50,
+            outcomeAccount: 'card',
+            payee,
+          }),
+          context
+        )
+      ).toBeNull()
+  })
+
+  it('routes a debt to an unknown payee through its payee envelope', () => {
+    expect(
+      routeTransactionToActivity(
+        makeTransaction({
+          income: 50,
+          incomeAccount: 'debt',
+          outcome: 50,
+          outcomeAccount: 'card',
+          payee: 'Sam',
+        }),
+        makeContext({ debtAccountId: 'debt' })
+      )
+    ).toMatchObject({ envelopeId: envId.get(EnvType.Payee, 'sam') })
+  })
+
   it('ignores transactions outside budget accounts', () => {
     expect(
       routeTransactionToActivity(

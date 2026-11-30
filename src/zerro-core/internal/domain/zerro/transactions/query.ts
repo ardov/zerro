@@ -51,7 +51,7 @@ export const changedPeriods = [
 
 export type TChangedPeriod = (typeof changedPeriods)[number]['value']
 
-export type TTransactionFilterClause =
+export type TTransactionPredicateClause =
   | { kind: 'search'; value: string }
   | { kind: 'account'; ids: TAccountId[] }
   | { kind: 'debtor'; ids: string[] }
@@ -72,6 +72,36 @@ export type TTransactionFilterClause =
       mode: TrFilterMode
       month?: TISOMonth
     }
+
+export type TTransactionExpression =
+  | Exclude<TTransactionPredicateClause, { kind: 'deleted' }>
+  | { kind: 'ids'; ids: string[] }
+  | { kind: 'all' | 'any'; rules: TTransactionExpression[] }
+  | { kind: 'not'; rule: TTransactionExpression }
+  | {
+      kind: 'spending'
+      expenses: TTransactionExpression
+      refunds?: TTransactionExpression
+    }
+
+export function isSpendingQuery(query: TTransactionQuery): boolean {
+  function requiresSpending(rule: TTransactionExpression): boolean {
+    if (rule.kind === 'spending') return true
+    if (rule.kind === 'all') return rule.rules.some(requiresSpending)
+    return (
+      rule.kind === 'any' &&
+      rule.rules.length > 0 &&
+      rule.rules.every(requiresSpending)
+    )
+  }
+  return query.clauses.some(
+    clause => clause.kind === 'expression' && requiresSpending(clause.rule)
+  )
+}
+
+export type TTransactionFilterClause =
+  | TTransactionPredicateClause
+  | { kind: 'expression'; rule: TTransactionExpression; title?: string }
 
 export type TTransactionQuery = {
   clauses: TTransactionFilterClause[]
@@ -103,12 +133,57 @@ export function compileTransactionQuery(
   }
 }
 
+function compileExpression(
+  rule: TTransactionExpression,
+  context: TTransactionQueryContext | undefined,
+  referenceTime: number
+): TTransactionPredicate {
+  switch (rule.kind) {
+    case 'ids': {
+      const ids = new Set(rule.ids)
+      return transaction => ids.has(transaction.id)
+    }
+    case 'all':
+    case 'any': {
+      const tests = rule.rules.map(part =>
+        compileExpression(part, context, referenceTime)
+      )
+      return rule.kind === 'all'
+        ? transaction => tests.every(test => test(transaction))
+        : transaction => tests.some(test => test(transaction))
+    }
+    case 'spending': {
+      const expense = compileExpression(rule.expenses, context, referenceTime)
+      const refund =
+        rule.refunds && compileExpression(rule.refunds, context, referenceTime)
+      return transaction => {
+        const type = getTransactionType(
+          transaction,
+          context?.routing.debtAccountId
+        )
+        return (
+          (type === TrType.Outcome && expense(transaction)) ||
+          (type === TrType.Income && !!refund && refund(transaction))
+        )
+      }
+    }
+    case 'not': {
+      const test = compileExpression(rule.rule, context, referenceTime)
+      return transaction => !test(transaction)
+    }
+    default:
+      return compileClause(rule, context, referenceTime)
+  }
+}
+
 function compileClause(
   clause: TTransactionFilterClause,
   context: TTransactionQueryContext | undefined,
   referenceTime: number
 ): TTransactionPredicate {
   switch (clause.kind) {
+    case 'expression':
+      return compileExpression(clause.rule, context, referenceTime)
     case 'search': {
       return compileTransactionSearch(
         clause.value,

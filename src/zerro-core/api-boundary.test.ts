@@ -30,6 +30,7 @@ describe('zerro-core API boundary', () => {
       'activity',
       'balances',
       'budgets',
+      'commands',
       'currency',
       'debtors',
       'envelopes',

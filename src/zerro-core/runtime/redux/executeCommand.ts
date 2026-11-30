@@ -12,7 +12,7 @@ import { selectIsHistoryPointVisible } from '@/store/history'
 
 import {
   prepareCommand,
-  materializeCommand,
+  applyCompiledCommand,
   type TCommandLabel,
 } from '../../internal/operations/materialization'
 import { type TCompiled, type TCoreContext } from '../../types'
@@ -53,6 +53,8 @@ export function executeReduxCommand<TReceipt = unknown>(
 export type TExecuteOptions = {
   allowHistory?: boolean
   label?: TCommandLabel
+  /** False when the caller reports a blocked write itself. */
+  notifyBlocked?: boolean
 }
 
 export function executeReduxCommandWithStatus<TReceipt = unknown>(
@@ -62,7 +64,7 @@ export function executeReduxCommandWithStatus<TReceipt = unknown>(
   return (dispatch, getState) => {
     const state = getState()
     if (isWriteBlocked(state, options.allowHistory)) {
-      notifyWriteBlocked()
+      if (options.notifyBlocked !== false) notifyWriteBlocked()
       return { status: 'blocked', receipt: undefined }
     }
     const result = compile(state, coreContext)
@@ -84,16 +86,15 @@ function appendCommand(
   { allowHistory = false, label }: TExecuteOptions = {}
 ): boolean {
   const data = selectData(state, allowHistory ? 'live' : 'displayed')
-  const command = prepareCommand(
+  const applied = applyCompiledCommand(
     data,
     compiled.operations,
     coreContext.now(),
     label
   )
-  const materialized = materializeCommand(data, command)
-  if (!Object.keys(materialized).length) return false
+  if (!applied) return false
 
-  dispatch(appendClientCommand(command))
+  dispatch(appendClientCommand(applied.command))
   return true
 }
 

@@ -26,8 +26,9 @@ export function TotalsCard(props: {
   const { currency, converted } = summary
   const transfers = summary.flows.find(total => total.flow === 'transfer')
   const money = summary.flows.filter(total => total.flow !== 'transfer')
-  const headline =
-    summary.net !== null
+  const headline = summary.spending
+    ? { label: t('netSpending'), value: summary.spending.net, sign: false }
+    : summary.net !== null
       ? { label: t('net'), value: summary.net, sign: true }
       : money[0]
         ? {
@@ -41,6 +42,27 @@ export function TotalsCard(props: {
             sign: false,
           }
   const single = summary.net === null ? (money[0] ?? transfers) : undefined
+  if (summary.unvalued) {
+    const unavailable = t('totalUnavailable', { currency })
+    return (
+      <div className="flex flex-col gap-3 rounded-lg bg-ui-base p-4">
+        <ButtonBase onClick={onCycleCurrency} disabled={!onCycleCurrency}>
+          {unavailable}
+        </ButtonBase>
+        {summary.flows.flatMap(flow =>
+          flow.native.map(sum => (
+            <DataLine
+              key={flow.flow + sum.currency}
+              name={t(`flow_${flow.flow}`)}
+              amount={sum.amount}
+              currency={sum.currency}
+              sign={flow.flow !== 'transfer'}
+            />
+          ))
+        )}
+      </div>
+    )
+  }
   const estimate = `≈ ${formatSigned(headline.value, currency, headline.sign)}`
   return (
     <div className="flex flex-col gap-3 rounded-lg bg-ui-base p-4">

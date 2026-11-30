@@ -20,7 +20,13 @@ export function createZerroSession(data: TDataStore, ctx: TCoreContext) {
   const queryTransactions = (query: TTransactionQuery) =>
     g
       .sortedTransactions(data)
-      .filter(compileTransactionQuery(query, g.transactionQueryContext(data)))
+      .filter(
+        compileTransactionQuery(
+          query,
+          g.transactionQueryContext(data),
+          frozenNow
+        )
+      )
 
   return {
     data,
@@ -74,6 +80,7 @@ export function createZerroSession(data: TDataStore, ctx: TCoreContext) {
     fx: {
       getCurrentRates: bind(g.currentFxRates),
       getRates: bind(g.fxRates),
+      getGetter: bind(g.fxRatesGetter),
     },
   }
 }

@@ -35,7 +35,15 @@ type AskLayer = {
 let askCounter = 0
 
 /** The host executes decide. History owns membership and order; cached view revisions survive Back and reload. */
-export function OverlayHost({ children }: { children: ReactNode }) {
+export function OverlayHost({
+  children,
+  scope = null,
+}: {
+  children: ReactNode
+  /** Who owns the data behind the screens, such as a signed-in account. Null
+   * while unknown: screens recorded in a scope then stay hidden and intact. */
+  scope?: string | null
+}) {
   const location = useLocation()
   const navigate = useNavigate()
   const navigationType = useNavigationType()
@@ -99,8 +107,13 @@ export function OverlayHost({ children }: { children: ReactNode }) {
     },
     []
   )
+  const scopeRef = useRef(scope)
+  useLayoutEffect(() => {
+    scopeRef.current = scope
+  }, [scope])
   const recordedEntryRef = useRef<OverlayEntry>({})
   const recordedEntry = useMemo(() => readEntry(location), [location])
+  const foreign = !!recordedEntry.scope && recordedEntry.scope !== scope
   const entry = useMemo(
     () => restore(recordedEntry, memory),
     [recordedEntry, memory]
@@ -137,8 +150,12 @@ export function OverlayHost({ children }: { children: ReactNode }) {
     (next: OverlayEntry, replace: boolean) => {
       updateMemory(previous => remember(previous, next))
       const { pathname, search, hash } = locationRef.current
+      const owner = scopeRef.current ?? next.scope
       navigate(pathname + search + hash, {
-        state: withEntry(locationRef.current.state, next),
+        state: withEntry(
+          locationRef.current.state,
+          owner ? { ...next, scope: owner } : next
+        ),
         replace,
       })
       entryRef.current = next
@@ -421,11 +438,19 @@ export function OverlayHost({ children }: { children: ReactNode }) {
     ]
   )
 
+  // Screens of another data owner are cleared from the entry we land on. Each
+  // earlier entry is cleared the same way when Back reaches it.
+  useLayoutEffect(() => {
+    if (!foreign || scope === null || stepRef.current) return
+    write({ ...entryRef.current, screens: {}, revisions: {} }, true)
+  }, [foreign, scope, recordedEntry, write])
+
   const state = useMemo<OverlayState>(() => {
+    if (foreign) return { live, screens: {} }
     const screens = { ...entry.screens }
     closing.forEach(name => delete screens[name])
     return { live, screens }
-  }, [live, entry, closing])
+  }, [live, entry, closing, foreign])
 
   return (
     <OverlayMethodsContext.Provider value={methods}>

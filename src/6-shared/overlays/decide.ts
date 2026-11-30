@@ -10,6 +10,9 @@ export type OverlayEntry = {
   revisions?: Record<string, number>
   /** Only step back from entries we pushed. Closing on a deep link must stay in the app. */
   ours?: boolean
+  /** The data owner whose screens these are. A host in another scope shows
+   * none of them and clears them from the entry it lands on. */
+  scope?: string
 }
 
 export type OverlayRuntime = {

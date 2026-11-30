@@ -256,6 +256,21 @@ export function prepareCommand(
   return { issuedAt, operations: prepared, ...(label && { label }) }
 }
 
+/** Prepares compiled operations as one command and applies it to the snapshot.
+ * Returns null when the command would change nothing. */
+export function applyCompiledCommand(
+  snapshot: TDataStore,
+  operations: readonly TOperation[],
+  issuedAt: TMsTime,
+  label?: TCommandLabel
+): { command: TCommand; data: TDataStore } | null {
+  if (!operations.length) return null
+  const command = prepareCommand(snapshot, operations, issuedAt, label)
+  const patch = materializeCommand(snapshot, command)
+  if (!Object.keys(patch).length) return null
+  return { command, data: applyPatch(snapshot, patch) }
+}
+
 export function materializeCommand(
   snapshot: TDataStore,
   command: TCommand,

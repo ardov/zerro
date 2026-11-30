@@ -1,0 +1,13 @@
+# Run agent tools over the replica the person sees
+
+The page object and WebMCP expose one registry from the `4-features/agent` feature. Each tool defines one input schema, effect and domain operation. A call reads the Redux store through the app's Core selectors, so the agent sees the History point the person sees and shares the memoized projections the screen already computed. It stages a command through the guarded executor the UI uses, which refuses edits while an earlier History point is shown or the replica is recovering. The command label records the agent origin for History. Signing in again or changing the replica closes both transports, including references a page script kept.
+
+The tools are app code, not part of Core: there is no headless agent runtime. Tool tests run against a real store.
+
+Core owns the transaction query grammar as a Zod schema next to the matcher. Tools accept names where IDs go and resolve them after parsing. A search returns its resolved query and totals over all matches. Opening the results shows that query in a new list over the current screen. The list and the agent use the same matcher, summary context and summary, including net spending and grouping, so a search page boundary cannot change the displayed cost of a trip. Native chips own independently editable predicates. One inspectable chip owns the compound predicate.
+
+A budget preview returns a plan token, a fingerprint of the figures it showed. It values the proposed plan on a draft replica with its own projection graph, so a preview never displaces what the screen computed. Staging recomputes the plan and applies it only when the token still matches. Preview and staging stay separate tools so that clients can treat previews as read-only.
+
+Open screens record the replica they belong to. A screen recorded for another replica is hidden and cleared once the current replica is known, so a restored list never shows another account's query or title.
+
+[Agent guide](../../public/agent-guide.md) · [List and Details instances](0003-list-details-screen-instances.md)

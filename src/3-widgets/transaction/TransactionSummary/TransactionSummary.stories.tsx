@@ -79,3 +79,27 @@ export const LoneIncome: Story = {
     await canvas.findByRole('button', { name: 'month' })
   },
 }
+
+export const MissingTripRate: Story = {
+  tags: ['check'],
+  globals: { locale: 'en' },
+  parameters: { app: { scenario: 'trip-missing-rate' } },
+  args: { transactionIds: ['train', 'hotel', 'refund'] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const currency = await canvas.findByRole('button', {
+      name: 'Total in USD unavailable',
+    })
+    expect(canvas.getAllByText('Expenses')).toHaveLength(2)
+    expect(canvas.getByText('Income')).toBeVisible()
+    for (const nativeAmount of ['100', '320', '20'])
+      expect(canvasElement).toHaveTextContent(nativeAmount)
+    expect(
+      canvas.getByText(/Amounts are shown in their original currencies/)
+    ).toBeVisible()
+    expect(canvas.queryByRole('button', { name: 'Expenses' })).toBeNull()
+    expect(canvas.queryByText(/Average per/)).toBeNull()
+    await userEvent.click(currency)
+    await canvas.findByRole('button', { name: 'Total in PLN unavailable' })
+  },
+}

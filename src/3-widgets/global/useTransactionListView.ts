@@ -8,6 +8,8 @@ import type { TSummaryChoices } from '../transaction/TransactionSummary/model'
 import { restoreBudgetDate } from './budgetDateFilter'
 
 export type TransactionListViewState = {
+  /** Unversioned history used activity.month as a default for the date filter. */
+  queryVersion?: 2
   query: core.transactions.TTransactionQuery
   search: string
   checked: TTransactionId[]
@@ -23,20 +25,27 @@ type ListValue = {
 }
 
 function initialView(value: ListValue): TransactionListViewState {
-  if (value.view) {
-    const query = restoreBudgetDate(value.view.query)
-    return query === value.view.query ? value.view : { ...value.view, query }
-  }
+  if (!value.view)
+    return createTransactionListView(
+      restoreBudgetDate(value.initialQuery ?? { clauses: [] })
+    )
+  if (value.view.queryVersion === 2) return value.view
   return {
-    query: restoreBudgetDate({
-      clauses:
-        value.initialQuery?.clauses.filter(
-          clause => clause.kind !== 'search'
-        ) ?? [],
-    }),
-    search:
-      value.initialQuery?.clauses.find(clause => clause.kind === 'search')
-        ?.value ?? '',
+    ...value.view,
+    queryVersion: 2,
+    query: restoreBudgetDate(value.view.query),
+  }
+}
+
+export function createTransactionListView(
+  query: core.transactions.TTransactionQuery
+): TransactionListViewState {
+  return {
+    queryVersion: 2,
+    query: {
+      clauses: query.clauses.filter(clause => clause.kind !== 'search'),
+    },
+    search: query.clauses.find(clause => clause.kind === 'search')?.value ?? '',
     checked: [],
     topDate: null,
     scrollOffset: null,

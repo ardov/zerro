@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useMemo } from 'react'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { GlobalWidgets } from '@/1-app/GlobalWidgets'
 import { Providers } from '@/1-app/Providers'
+import { selectReplicaScope } from '@/1-app/replicaScope'
+import { useAppSelector } from '@/store'
 import { OverlayHost } from '@/6-shared/overlays'
 import { i18n } from '@/6-shared/localization'
 import { AppThemeProvider } from '@/6-shared/ui/theme'
@@ -44,7 +46,7 @@ export function StoryProviders(props: {
 
   return (
     <Providers store={store} theme={{ defaultMode: getTheme(context) }}>
-      <StoryRouter context={context}>
+      <StoryRouter context={context} scoped>
         {props.children}
         {app?.globalWidgets && <GlobalWidgets />}
       </StoryRouter>
@@ -69,6 +71,8 @@ export function LibraryStoryProviders(props: {
 function StoryRouter(props: {
   children: ReactNode
   context: StoryContextLike
+  /** App scenarios scope screens to the replica, as the app does. */
+  scoped?: boolean
 }) {
   const locale = props.context.globals.locale || 'en'
   const route = props.context.parameters.app?.route || '/'
@@ -85,9 +89,18 @@ function StoryRouter(props: {
       ]}
     >
       {props.context.parameters.historyShortcuts && <HistoryShortcuts />}
-      <OverlayHost>{props.children}</OverlayHost>
+      {props.scoped ? (
+        <ReplicaOverlayHost>{props.children}</ReplicaOverlayHost>
+      ) : (
+        <OverlayHost>{props.children}</OverlayHost>
+      )}
     </MemoryRouter>
   )
+}
+
+function ReplicaOverlayHost(props: { children: ReactNode }) {
+  const scope = useAppSelector(selectReplicaScope)
+  return <OverlayHost scope={scope}>{props.children}</OverlayHost>
 }
 
 /** MemoryRouter needs keyboard substitutes for Back and Forward; capture them before portal handlers.

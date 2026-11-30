@@ -21,7 +21,6 @@ import {
   summarize,
   type TSide,
   type TSummaryChoices,
-  type TSummaryContext,
 } from './model'
 
 type Query = core.transactions.TTransactionQuery
@@ -43,7 +42,7 @@ export type TransactionSummaryProps = {
   onClose?: () => void
 }
 
-/** Filtered lists keep all cards as narrowing controls. Small selections show only cards with useful data. */
+/** Fully valued filtered lists keep all cards as narrowing controls. Small selections show only cards with useful data. */
 export function TransactionSummary(props: TransactionSummaryProps) {
   const { list, query, search, checked, onClose } = props
   const { onQueryChange, onSearchChange } = props
@@ -69,14 +68,19 @@ export function TransactionSummary(props: TransactionSummaryProps) {
   )
   const selection = selected.length > 0
   const transactions = selection ? selected : listed
+  const spending = core.transactions.isSpendingQuery(query)
 
-  const ctx = useSummaryContext()
+  const ctx = useAppSelector(core.transactions.selectSummaryContext)
   const displayCurrency = useAppSelector(core.currency.selectDisplayCurrency)
   const codes = useAppSelector(core.instruments.selectCodeMap)
   const kept = Object.values(codes).find(code => code === choices.currency)
   const summary = useMemo(
-    () => summarize(transactions, kept ?? displayCurrency, ctx),
-    [transactions, kept, displayCurrency, ctx]
+    () =>
+      summarize(transactions, kept ?? displayCurrency, ctx, {
+        pinCurrency: !!kept && !!choices.pinCurrency,
+        spending,
+      }),
+    [transactions, kept, displayCurrency, ctx, choices.pinCurrency, spending]
   )
   const currencies = [...new Set([displayCurrency, ...summary.currencies])]
 
@@ -87,14 +91,18 @@ export function TransactionSummary(props: TransactionSummaryProps) {
   const sided = useMemo(
     () =>
       summary.sides.map(flow =>
-        summary.entries.filter(entry => entry.flow === flow)
+        summary.entries.filter(
+          entry => entry.flow === flow && Number.isFinite(entry.value)
+        )
       ),
     [summary]
   )
   const entries = sided[summary.sides.indexOf(side)] ?? []
   const span = useMemo(() => sided.flat(), [sided])
   const dimensions = getDimensions(...sided)
-  const details = selection ? span.length >= MIN_CHECKED_FOR_DETAILS : true
+  const details =
+    summary.unvalued === 0 &&
+    (!selection || span.length >= MIN_CHECKED_FOR_DETAILS)
   const showBreakdown = !selection || dimensions.length > 0
   const showTimeline = !selection || isSpreadOverTime(span)
   const sideLabel =
@@ -164,6 +172,11 @@ export function TransactionSummary(props: TransactionSummaryProps) {
         </div>
       )}
 
+      {summary.unvalued > 0 && (
+        <p className="px-6 text-body-sm text-ui-secondary">
+          {t('unavailableRates', { count: summary.unvalued })}
+        </p>
+      )}
       {summary.count > 0 && (
         <div className="flex flex-col gap-4 p-6">
           <TotalsCard
@@ -205,29 +218,4 @@ export function TransactionSummary(props: TransactionSummaryProps) {
       )}
     </div>
   )
-}
-
-function useSummaryContext(): TSummaryContext {
-  const debtAccountId = useAppSelector(core.accounts.selectDebtAccountId)
-  const codes = useAppSelector(core.instruments.selectCodeMap)
-  const convert = useAppSelector(core.currency.selectConvertFx)
-  return useMemo(() => {
-    // Rates are kept by month, so one lookup serves a month of transactions.
-    const rates = new Map<string, number>()
-    return {
-      debtAccountId,
-      currencyOf: instrument => codes[instrument],
-      rate: (from, to, date) => {
-        if (from === to) return 1
-        const key = `${from}|${to}|${date.slice(0, 7)}`
-        let rate = rates.get(key)
-        if (rate === undefined) {
-          rate = convert({ [from]: 1 }, to, date, 'unrounded')
-          if (!Number.isFinite(rate)) rate = 0
-          rates.set(key, rate)
-        }
-        return rate
-      },
-    }
-  }, [debtAccountId, codes, convert])
 }

@@ -188,6 +188,53 @@ describe('repeatable screens', () => {
     }
   )
 
+  it('hides screens of another data owner and clears them once the owner is known', async () => {
+    function Scoped({ scope }: { scope: string | null }) {
+      return (
+        <OverlayHost scope={scope}>
+          <Harness />
+        </OverlayHost>
+      )
+    }
+    const view = render(
+      <MemoryRouter>
+        <Scoped scope="user:1" />
+      </MemoryRouter>
+    )
+    fireEvent.click(screen.getByText('open list'))
+    await waitFor(() =>
+      expect(screen.getAllByTestId('instance')).toHaveLength(1)
+    )
+    expect(screen.getByTestId('address').textContent).toContain(
+      '"scope":"user:1"'
+    )
+
+    view.rerender(
+      <MemoryRouter>
+        <Scoped scope={null} />
+      </MemoryRouter>
+    )
+    expect(screen.queryAllByTestId('instance')).toHaveLength(0)
+    expect(screen.getByTestId('address').textContent).toContain('test-list')
+
+    view.rerender(
+      <MemoryRouter>
+        <Scoped scope="user:2" />
+      </MemoryRouter>
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId('address').textContent).not.toContain(
+        'test-list'
+      )
+    )
+    view.rerender(
+      <MemoryRouter>
+        <Scoped scope="user:1" />
+      </MemoryRouter>
+    )
+    expect(screen.queryAllByTestId('instance')).toHaveLength(0)
+  })
+
   it('opens independent instances of the same screen and returns through them', async () => {
     render(<App />)
     fireEvent.click(screen.getByText('open pair'))

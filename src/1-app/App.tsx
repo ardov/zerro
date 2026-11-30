@@ -41,7 +41,9 @@ import { articleRoutes, resolvePage, type AppPath } from '@/6-shared/pageRoutes'
 import { getStartPage } from '@/6-shared/startPage'
 import { PageHead } from '@/2-pages/About/Head'
 import { GlobalWidgets } from './GlobalWidgets'
+import { selectReplicaScope } from './replicaScope'
 
+const AgentTools = lazy(() => import('./AgentTools'))
 const About = lazy(() => import('@/2-pages/About'))
 const Donation = lazy(() => import('@/2-pages/Donation'))
 const Token = lazy(() => import('@/2-pages/Token'))
@@ -89,6 +91,7 @@ function Application() {
   const hasData = useAppSelector(state => !!getLastSyncTime(state))
   const navigation = isLoggedIn && hasData
   const userId = core.users.useRootId()
+  const scope = useAppSelector(selectReplicaScope)
   useEffect(() => {
     setAnalyticsUser(userId || null)
   }, [userId])
@@ -103,13 +106,18 @@ function Application() {
     <>
       <PageMetadata signedIn={isLoggedIn} />
       <AnalyticsNavigation />
-      <OverlayHost>
+      <OverlayHost scope={scope}>
         <RegularSyncHandler />
         {navigation && <HistoryShortcuts />}
         <RouteLayout
           navigation={navigation}
           toolbar={navigation ? <HistoryTopBar /> : undefined}
         >
+          {navigation && (
+            <Suspense fallback={null}>
+              <AgentTools />
+            </Suspense>
+          )}
           <ErrorBoundary>
             <Suspense fallback={<FallbackLoader />}>
               <Routes>

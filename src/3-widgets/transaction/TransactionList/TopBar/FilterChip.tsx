@@ -6,6 +6,8 @@ import {
   type Ref,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ExpressionRules } from './ExpressionRules'
+import type { ClauseLabelContext } from './filterModel'
 import { usePopup } from '@/6-shared/overlays'
 import { Chip } from '@/6-shared/ui/kit/Chip'
 import { EnvelopeIcon, SearchIcon, TransferIcon } from '@/6-shared/ui/Icons'
@@ -28,7 +30,8 @@ import {
 
 export function FilterChip({
   clause,
-  label,
+  label: baseLabel,
+  labels,
   autoOpen,
   draftTrigger,
   onEditorClose,
@@ -37,6 +40,7 @@ export function FilterChip({
   ref,
 }: {
   clause: Clause
+  labels: ClauseLabelContext
   label: string
   autoOpen?: boolean
   draftTrigger?: ReactElement
@@ -46,6 +50,10 @@ export function FilterChip({
   ref: Ref<HTMLElement>
 }) {
   const { t } = useTranslation('filterDrawer')
+  const label =
+    clause.kind === 'activity' && clause.month
+      ? `${baseLabel} · ${clause.month}`
+      : baseLabel
   const popup = usePopup()
   const wasOpen = useRef(false)
   useLayoutEffect(() => {
@@ -85,7 +93,7 @@ export function FilterChip({
         ) : clause.kind === 'search' ? (
           <SearchIcon />
         ) : (
-          <FilterIcon kind={clause.kind} />
+          clause.kind !== 'expression' && <FilterIcon kind={clause.kind} />
         )
       }
       onClick={() => {}}
@@ -102,6 +110,12 @@ export function FilterChip({
     </Chip>
   )
   switch (clause.kind) {
+    case 'expression':
+      return (
+        <Popover label={label} popup={popup} trigger={chip} contentScrolls>
+          <ExpressionRules rule={clause.rule} labels={labels} />
+        </Popover>
+      )
     case 'account':
       return (
         <AccountMultiSelect

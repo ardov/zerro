@@ -27,9 +27,11 @@ export type TTransactionIntent = {
 }
 
 type TCreateDetails = {
+  transactionId?: TTransactionId
   createdAt?: TMsTime
   date: TDateDraft
   comment?: string | null
+  viewed?: boolean
 }
 
 export type TCreateMerchantReference = { id: TMerchantId } | { title: string }
@@ -81,6 +83,7 @@ export type TCreateTransactionReceipt = {
 }
 
 export type TCreateTransactionData = {
+  transaction?: ById<TTransaction>
   user: ById<TUser>
   account: ById<TAccount>
   instrument: ById<TInstrument>
@@ -151,6 +154,11 @@ function prepareTransaction(
   const user = getRootUser(data.user)
   if (!user) throw new Error('Cannot create transaction without root user')
 
+  const requestedId = resolved.input.transactionId
+  if (requestedId && (!data.transaction || data.transaction[requestedId]))
+    throw new Error(
+      'Cannot create a transaction with an unverified or existing ID'
+    )
   let transaction: TTransaction
   if (resolved.mode === 'transfer') {
     const { input } = resolved
@@ -182,10 +190,11 @@ function prepareTransaction(
     const issuedAt = ctx.now()
     transaction = makeTransaction(
       {
-        id: ctx.uuid() as TTransactionId,
+        id: requestedId ?? (ctx.uuid() as TTransactionId),
         user: user.id,
         date: input.date,
         comment: input.comment,
+        viewed: input.viewed,
         created: input.createdAt ?? issuedAt,
         changed: issuedAt,
         outcome: input.sent,
@@ -225,10 +234,11 @@ function prepareTransaction(
     const issuedAt = ctx.now()
     transaction = makeTransaction(
       {
-        id: ctx.uuid() as TTransactionId,
+        id: requestedId ?? (ctx.uuid() as TTransactionId),
         user: user.id,
         date: input.date,
         comment: input.comment,
+        viewed: input.viewed,
         created: input.createdAt ?? issuedAt,
         changed: issuedAt,
         income: debt || incoming ? input.amount : 0,

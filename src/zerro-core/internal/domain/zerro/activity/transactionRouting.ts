@@ -57,6 +57,13 @@ export function routeTransactionToActivity(
 
   const type = getTransactionType(transaction, context.debtAccountId)
   const month = toISOMonth(transaction.date)
+  // Old debt rows can have no counterparty. Such a row has no debtor envelope.
+  if (
+    (type === TrType.IncomeDebt || type === TrType.OutcomeDebt) &&
+    !transaction.merchant &&
+    !normalizePayee(transaction.payee)
+  )
+    return null
 
   if (type === TrType.Transfer && fromBudget && toBudget) {
     if (
@@ -131,7 +138,7 @@ function getDebtorEnvelopeId(
   const normalizedName = normalizePayee(transaction.payee)
   const debtor = debtors[normalizedName]
 
-  return debtor.merchantId
+  return debtor?.merchantId
     ? envId.get(EnvType.Merchant, debtor.merchantId)
     : envId.get(EnvType.Payee, normalizedName)
 }

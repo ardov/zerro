@@ -18,6 +18,7 @@ const command = {
   operations: [],
   label: {
     verb: 'transaction-edited' as const,
+    origin: 'agent' as const,
     args: {
       name: 'A very long transaction description that must fade without moving the current-state badge',
     },
@@ -70,7 +71,9 @@ export const CompactRows: Story = {
   render: () => <Harness />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const local = canvas.getByRole('button', { name: /Transaction edited/ })
+    const local = canvas.getByRole('button', {
+      name: /Agent · Transaction edited/,
+    })
     expect(local).toHaveAttribute('data-selected')
     await waitFor(() =>
       expect(local.querySelector('[data-overflow]')).not.toBeNull()

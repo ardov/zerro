@@ -37,6 +37,7 @@ export type { TAccountPopulated } from '../../internal/domain/zerro/accounts/rea
 export {
   canEditAccount,
   isZerroDataAccount,
+  isZerroInBudgetAccount,
 } from '../../internal/domain/zerro/accounts/read'
 
 export {

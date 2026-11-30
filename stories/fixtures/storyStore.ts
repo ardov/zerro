@@ -16,7 +16,12 @@ import {
   makeTransaction,
 } from '@/zerro-core/support/testing/zenmoneyTestData'
 
+import { fakeToken } from '@/6-shared/api/zenmoney/fetchDiff'
+import { makeTripStore } from '@/zerro-core/support/testing/tripTransactions'
+
 export type StoryScenario =
+  | 'trip-transactions'
+  | 'trip-missing-rate'
   | 'debtor-navigation'
   | 'transaction-filters'
   | 'uncategorized-transaction'
@@ -35,6 +40,15 @@ export function makeStoryStore(scenario: StoryScenario = 'demo') {
 
   const preloadedState = (() => {
     switch (scenario) {
+      case 'trip-transactions':
+      case 'trip-missing-rate':
+        return {
+          ...makeCoreNextDemoRootState({
+            ...makeTripStore(scenario === 'trip-missing-rate' ? 0 : undefined),
+            serverTimestamp: demoState.data.current.serverTimestamp,
+          }),
+          token: fakeToken,
+        }
       case 'debtor-navigation': {
         const current = demoState.data.current
         const loan = {

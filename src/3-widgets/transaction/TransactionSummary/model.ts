@@ -1,215 +1,37 @@
 import { addDays, addMonths, addYears } from 'date-fns'
-import type {
-  TAccountId,
-  TFxCode,
-  TISODate,
-  TTransaction,
-} from '@/6-shared/types'
+import type { TISODate } from '@/6-shared/types'
 import { parseDate, toISODate } from '@/6-shared/helpers/date'
 import { round } from '@/6-shared/helpers/money/currencyHelpers'
 import { core } from '@/zerro-core/redux'
 
-export type TFlow = 'income' | 'outcome' | 'debt' | 'transfer'
-export type TSide = 'income' | 'outcome'
-export type TDimension = 'category' | 'place' | 'account' | 'currency'
+export const summarize = core.transactions.summarize
+export type TFlow = core.transactions.TFlow
+export type TSide = core.transactions.TSide
+export type TEntry = core.transactions.TEntry
+export type TSummary = core.transactions.TSummary
+export type TSummaryContext = core.transactions.TSummaryContext
+export type TFlowTotal = core.transactions.TFlowTotal
+export type TDimension = core.transactions.TDimension
+export const getDimensions = core.transactions.getDimensions
+
 export type TStep = 'day' | 'week' | 'month' | 'year'
 
 /** The summary choice survives history; recheck it against the options the current data supports. */
 export type TSummaryChoices = Partial<
   Record<'side' | 'dimension' | 'step' | 'currency', string>
->
+> &
+  Pick<core.transactions.TSummaryOptions, 'pinCurrency'>
 
-export type TSummaryContext = {
-  debtAccountId: TAccountId | undefined
-  currencyOf: (instrument: number) => TFxCode
-  /** What one unit of `from` is worth in `to` on that date. */
-  rate: (from: TFxCode, to: TFxCode, date: TISODate) => number
-}
-
-export type TEntry = {
-  transaction: TTransaction
-  flow: TFlow
-  /** Signed, in its own currency. A transfer carries what left, unsigned. */
-  amount: number
-  currency: TFxCode
-  value: number
-}
-
-export type TFlowTotal = {
-  flow: TFlow
-  value: number
-  native: { currency: TFxCode; amount: number }[]
-}
-
-export type TSummary = {
-  count: number
-  range: { from: TISODate; to: TISODate } | null
-  currencies: TFxCode[]
-  currency: TFxCode
-  converted: boolean
-  flows: TFlowTotal[]
-  /** Income, outcome and debts together. Null when only one of them is here;
-   * transfers move money between own accounts and never count. */
-  net: number | null
-  sides: TSide[]
-  entries: TEntry[]
-}
-
-const flowOrder: TFlow[] = ['income', 'outcome', 'debt', 'transfer']
-
-export function summarize(
-  transactions: readonly TTransaction[],
-  target: TFxCode,
-  ctx: TSummaryContext
-): TSummary {
-  const { TrType } = core.transactions
-  const raw = transactions.map(transaction => {
-    const type = core.transactions.getType(transaction, ctx.debtAccountId)
-    const incoming = type === TrType.Income || type === TrType.IncomeDebt
-    const flow: TFlow =
-      type === TrType.Transfer
-        ? 'transfer'
-        : type === TrType.Income
-          ? 'income'
-          : type === TrType.Outcome
-            ? 'outcome'
-            : 'debt'
-    return {
-      transaction,
-      flow,
-      amount:
-        flow === 'transfer'
-          ? transaction.outcome
-          : incoming
-            ? transaction.income
-            : -transaction.outcome,
-      currency: ctx.currencyOf(
-        incoming ? transaction.incomeInstrument : transaction.outcomeInstrument
-      ),
-    }
-  })
-
-  const usage = new Map<TFxCode, number>()
-  raw.forEach(({ currency }) =>
-    usage.set(currency, (usage.get(currency) ?? 0) + 1)
-  )
-  const currencies = [...usage.keys()].sort(
-    (a, b) => usage.get(b)! - usage.get(a)!
-  )
-  const converted = currencies.length > 1
-  const currency = converted ? target : (currencies[0] ?? target)
-
-  const entries: TEntry[] = raw.map(entry => ({
-    ...entry,
-    value: converted
-      ? entry.amount *
-        ctx.rate(entry.currency, currency, entry.transaction.date)
-      : entry.amount,
-  }))
-
-  const flows = flowOrder
-    .map(flow => entries.filter(entry => entry.flow === flow))
-    .filter(group => group.length)
-    .map(group => {
-      const native = new Map<TFxCode, number>()
-      group.forEach(entry =>
-        native.set(
-          entry.currency,
-          (native.get(entry.currency) ?? 0) + entry.amount
-        )
-      )
-      return {
-        flow: group[0].flow,
-        value: sum(group),
-        native: [...native]
-          .map(([currency, amount]) => ({ currency, amount: round(amount) }))
-          .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)),
-      }
-    })
-
-  const money = flows.filter(total => total.flow !== 'transfer')
-  const dates = transactions.map(transaction => transaction.date).sort()
-  return {
-    count: transactions.length,
-    range: dates.length ? { from: dates[0], to: dates.at(-1)! } : null,
-    currencies,
-    currency,
-    converted,
-    flows,
-    net:
-      money.length > 1
-        ? round(money.reduce((total, flow) => total + flow.value, 0))
-        : null,
-    sides: (['outcome', 'income'] as const).filter(side =>
-      flows.some(total => total.flow === side)
-    ),
-    entries,
-  }
-}
-
-export type TGroup = {
-  /** Stable within its dimension. A place is `m:<merchant id>` or
-   * `p:<normalized payee>`. */
-  key: string
-  value: number
-  count: number
-  sample: TTransaction
-}
-
-const NONE = ''
-
-function getGroupKey(entry: TEntry, dimension: TDimension): string {
-  const { transaction } = entry
-  switch (dimension) {
-    case 'category':
-      return transaction.tag?.[0] ?? 'null'
-    case 'place': {
-      if (transaction.merchant) return `m:${transaction.merchant}`
-      const payee = core.merchants.normalizePayee(transaction.payee)
-      return payee ? `p:${payee}` : NONE
-    }
-    case 'account':
-      return (
-        (entry.amount > 0
-          ? transaction.incomeAccount
-          : transaction.outcomeAccount) ?? NONE
-      )
-    case 'currency':
-      return entry.currency
-  }
-}
+/** One side's group: its value is the side's size, without a sign. */
+export type TGroup = core.transactions.TGroup
 
 export function getBreakdown(
   entries: readonly TEntry[],
   dimension: TDimension
 ): TGroup[] {
-  const groups = new Map<string, { members: TEntry[] }>()
-  entries.forEach(entry => {
-    const key = getGroupKey(entry, dimension)
-    const group = groups.get(key)
-    if (group) group.members.push(entry)
-    else groups.set(key, { members: [entry] })
-  })
-  return [...groups]
-    .map(([key, { members }]) => ({
-      key,
-      value: Math.abs(sum(members)),
-      count: members.length,
-      sample: members[0].transaction,
-    }))
-    .sort((a, b) => b.value - a.value)
-}
-
-const dimensions: TDimension[] = ['category', 'place', 'account', 'currency']
-
-/** Offer a dimension if it splits either side, so changing sides does not change the options. */
-export function getDimensions(...lists: (readonly TEntry[])[]): TDimension[] {
-  return dimensions.filter(dimension =>
-    lists.some(entries => {
-      const first = entries[0] && getGroupKey(entries[0], dimension)
-      return entries.some(entry => getGroupKey(entry, dimension) !== first)
-    })
-  )
+  return core.transactions
+    .getBreakdown(entries, dimension)
+    .map(group => ({ ...group, value: Math.abs(group.value) }))
 }
 
 export type TBucket = {
@@ -305,8 +127,4 @@ export function isSpreadOverTime(span: readonly TEntry[]): boolean {
   const finest = getSteps(span).available[0]
   const filled = getTimeline(span, finest).filter(bucket => bucket.count)
   return filled.length >= MIN_FILLED
-}
-
-function sum(entries: readonly TEntry[]) {
-  return round(entries.reduce((total, entry) => total + entry.value, 0))
 }

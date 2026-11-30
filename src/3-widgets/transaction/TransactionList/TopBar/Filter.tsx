@@ -197,6 +197,7 @@ export default function Filter({
                     chipRefs.current[clause.kind] = node
                   }}
                   clause={clause}
+                  labels={labels}
                   label={getClauseLabel(clause, labels)}
                   autoOpen={editor === clause.kind}
                   draftTrigger={pending === clause ? entry : undefined}

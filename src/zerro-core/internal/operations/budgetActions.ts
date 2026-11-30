@@ -26,6 +26,8 @@ import {
 
 type TProjectionGraph = ReturnType<typeof createProjectionGraph>
 
+export class BudgetValuationError extends Error {}
+
 export type TTotalAssignment = {
   month: TISOMonth
   id: TEnvelopeId
@@ -127,6 +129,31 @@ export function compileSetTotalAssigned(
 ) {
   const draft = budgetDraft(data, ctx, [input.month], graph)
   draft.setTotal(input)
+  return draft.compile()
+}
+
+/** Set the displayed totals of a batch, or clear an envelope's own assignment. */
+export function compileMonthlyAssignments(
+  data: TDataStore,
+  month: TISOMonth,
+  changes: readonly { id: TEnvelopeId; total: number | null }[],
+  ctx: TCoreContext,
+  graph: TProjectionGraph
+) {
+  const draft = budgetDraft(data, ctx, [month], graph)
+  const depth = (id: TEnvelopeId): number => {
+    const parent = draft.envelope(id).parent
+    return parent ? depth(parent) + 1 : 0
+  }
+  // A parent total includes the final assignments of its children, so the
+  // deepest envelopes are set first.
+  const ordered = changes
+    .map(change => ({ ...change, depth: depth(change.id) }))
+    .sort((a, b) => b.depth - a.depth)
+  for (const { id, total } of ordered) {
+    if (total === null) draft.setOwn(month, id, 0)
+    else draft.setTotal({ month, id, amount: total })
+  }
   return draft.compile()
 }
 
@@ -257,12 +284,14 @@ function budgetDraft(
     setTotal: ({ month, id, amount }: TTotalAssignment) => {
       requireAmount(amount)
       const env = envelope(id)
-      setOwn(
-        month,
-        id,
-        amount -
-          convert(metrics()[month][id].childrenAssigned, env.currency, month)
-      )
+      const childTotal = env.children.length
+        ? convert(metrics()[month][id].childrenAssigned, env.currency, month)
+        : 0
+      if (!Number.isFinite(childTotal))
+        throw new BudgetValuationError(
+          `Cannot value child assignments for ${id} in ${env.currency} for ${month}.`
+        )
+      setOwn(month, id, amount - childTotal)
     },
     clearFuture: (month: TISOMonth) => {
       for (const [target, values] of Object.entries(budgets)) {

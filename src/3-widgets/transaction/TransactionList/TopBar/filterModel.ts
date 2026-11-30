@@ -5,7 +5,10 @@ import { core } from '@/zerro-core/redux'
 
 export type Clause = core.transactions.TTransactionFilterClause
 export type QuickFilter = { clauses: [Clause, ...Clause[]]; count: number }
-export type AddableFilterKind = Exclude<Clause['kind'], 'search' | 'activity'>
+export type AddableFilterKind = Exclude<
+  Clause['kind'],
+  'search' | 'activity' | 'expression'
+>
 export type SelectKind = 'tag' | 'account' | 'type' | 'merchant' | 'debtor'
 export type EditableFilterKind = SelectKind | 'amount' | 'date' | 'changed'
 export type AmountClause = Extract<Clause, { kind: 'amount' }>
@@ -100,36 +103,59 @@ export function isEmptyClause(clause: Clause): boolean {
   return false
 }
 
-export function getClauseLabel(
-  clause: Clause,
-  context: {
-    debtors: Record<string, string>
-    accounts: ReturnType<typeof core.accounts.usePopulated>
-    envelopes: ReturnType<typeof core.envelopes.selectAll>
-    merchants: ReturnType<typeof core.merchants.useAll>
-    tags: ReturnType<typeof core.tags.selectPopulated>
-    t: ReturnType<typeof useTranslation>['t']
-    language: string
-    today: number
-  }
-): string {
-  const { accounts, envelopes, tags, merchants, debtors, t, language, today } =
-    context
+export type ClauseLabelContext = {
+  debtors: Record<string, string>
+  accounts: ReturnType<typeof core.accounts.usePopulated>
+  envelopes: ReturnType<typeof core.envelopes.selectAll>
+  merchants: ReturnType<typeof core.merchants.useAll>
+  tags: ReturnType<typeof core.tags.selectPopulated>
+  t: ReturnType<typeof useTranslation>['t']
+  language: string
+  today: number
+}
+
+type EntityClause = Extract<
+  Clause,
+  { kind: 'account' | 'debtor' | 'merchant' | 'tag' }
+>
+
+/** Every name an entity filter selects, in its order. */
+export function getEntityNames(
+  clause: EntityClause,
+  context: ClauseLabelContext
+) {
+  const { accounts, tags, merchants, debtors, t } = context
   switch (clause.kind) {
     case 'account':
-      return clause.ids.length
-        ? joinLabels(clause.ids, id => accounts[id]?.title || id)
-        : t('account')
+      return clause.ids.map(id => accounts[id]?.title || id)
     case 'debtor':
-      return clause.ids.length
-        ? joinLabels(clause.ids, id => debtors[id] || id)
-        : t('debtor')
+      return clause.ids.map(id => debtors[id] || id)
     case 'merchant':
-      return clause.ids.length
-        ? joinLabels(clause.ids, id =>
-            id === null ? t('noMerchant') : merchants[id]?.title || id
-          )
-        : t('merchant')
+      return clause.ids.map(id =>
+        id === null ? t('noMerchant') : merchants[id]?.title || id
+      )
+    case 'tag':
+      return clause.ids.map(id => tags[id]?.name || id)
+  }
+}
+
+export function getClauseLabel(
+  clause: Clause,
+  context: ClauseLabelContext
+): string {
+  const { envelopes, t, language, today } = context
+  switch (clause.kind) {
+    case 'expression':
+      return clause.title || t('customFilter')
+    case 'account':
+    case 'debtor':
+    case 'merchant':
+    case 'tag': {
+      const names = getEntityNames(clause, context)
+      return names.length
+        ? joinLabels(names, name => name)
+        : t(clause.kind === 'tag' ? 'category' : clause.kind)
+    }
     case 'activity': {
       const { TrFilterMode } = core.transactions
       const name = joinLabels(
@@ -160,10 +186,6 @@ export function getClauseLabel(
       }
       return name
     }
-    case 'tag':
-      return clause.ids.length
-        ? joinLabels(clause.ids, id => tags[id]?.name || id)
-        : t('category')
     case 'type':
       return clause.values.length
         ? clause.values.map(value => getTypeLabel(value, t)).join(', ')

@@ -7,6 +7,7 @@ import {
   WarningIcon,
   CloseIcon,
 } from '@/6-shared/ui/Icons'
+import type { LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useMobileLayout } from '../layout/useMobileLayout'
 import { useVisualViewport } from '../useVisualViewport'
@@ -30,6 +31,7 @@ export type ToastOptions = Pick<
   | 'onRemove'
 > & {
   type?: ToastType
+  data?: { icon: LucideIcon }
 }
 export type ToastUpdate = Partial<Omit<ToastOptions, 'id'>>
 
@@ -72,7 +74,7 @@ const icons = {
 }
 
 function ToastViewport() {
-  const { toasts } = Primitive.useToastManager()
+  const { toasts } = Primitive.useToastManager<{ icon?: LucideIcon }>()
   const { t } = useTranslation()
   const viewport = useVisualViewport()
   const mobile = useMobileLayout()
@@ -88,7 +90,8 @@ function ToastViewport() {
           className="kit-toast-viewport"
         >
           {toasts.map(item => {
-            const Icon = icons[item.type as keyof typeof icons]
+            const Icon =
+              item.data?.icon ?? icons[item.type as keyof typeof icons]
             return (
               <Primitive.Root
                 key={item.id}
