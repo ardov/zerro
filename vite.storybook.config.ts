@@ -3,12 +3,13 @@ import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 import { buildMetadata } from './tools/buildMetadata'
+import { browserMcp } from './tools/browserMcp'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 
 /** Repeat the layer aliases here because .storybook files resolve against tsconfig.node.json, which has no paths. */
 export default defineConfig({
-  plugins: [tailwindcss(), buildMetadata()],
+  plugins: [browserMcp(), tailwindcss(), buildMetadata()],
   optimizeDeps: {
     include: [
       'clsx',

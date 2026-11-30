@@ -5,10 +5,12 @@ import mdx from '@mdx-js/rollup'
 import { VitePWA } from 'vite-plugin-pwa'
 import { pageDocuments } from './tools/pageDocuments'
 import { buildMetadata } from './tools/buildMetadata'
+import { browserMcp } from './tools/browserMcp'
 
 export default defineConfig({
   appType: 'mpa',
   plugins: [
+    browserMcp(),
     react(),
     tailwindcss(),
     mdx(),
@@ -25,8 +27,7 @@ export default defineConfig({
         globIgnores: ['404.html'],
         // Install the complete app, including assets on screens not visited yet.
         globPatterns: [
-          '**/*.{js,wasm,css,html,svg,png,jpg,jpeg,webp,avif,gif,ico,woff,woff2,ttf,otf}',
-          'agent-guide.md',
+          '**/*.{js,wasm,css,html,svg,png,jpg,jpeg,webp,avif,gif,ico,woff,woff2,ttf,otf,md}',
           'manifest.json',
         ],
         maximumFileSizeToCacheInBytes: 3_000_000,

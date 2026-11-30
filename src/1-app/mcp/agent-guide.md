@@ -10,6 +10,8 @@ const accounts = api.callTool('get_accounts', { limit: 10 })
 
 The tools see what the open tab shows. While the person views an earlier point in History, reads return that point and edits are refused until they return to the current state.
 
+Tool descriptions, fields and error messages use English in every UI language. Preserve account names, categories and notes as supplied.
+
 Discovery returns the name, effect, description and JSON Schema of each tool. A call returns `ok`, `status`, `result` and `warnings` on success. On failure, read `error.code`, `error.message` and `error.retry`. Before writing with an ambiguous name, ask the person which candidate they mean. Use the ID they identify from `error.details.candidates`. Payment account names that differ only by letter case or surrounding whitespace also require a choice. Follow `nextOffset` until it is null. Acquire the page object again after signing in again or changing accounts.
 
 | Tool                          | Effect    | Use it to                                                         |

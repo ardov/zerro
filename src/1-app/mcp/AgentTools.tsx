@@ -2,10 +2,10 @@ import { useEffectEvent, useLayoutEffect } from 'react'
 import { useStore } from 'react-redux'
 import { useTransactionDrawer } from '@/3-widgets/global/TransactionListDrawer'
 import { createTransactionListView } from '@/3-widgets/global/useTransactionListView'
-import { createAgentRegistry, type AgentListRequest } from '@/4-features/agent'
+import { createAgentRegistry, type AgentListRequest } from './tools'
 import type { AppStore } from '@/store'
 import { installAgentTransport } from './agentTransport'
-import { selectReplicaScope } from './replicaScope'
+import { selectReplicaScope } from '../replicaScope'
 
 /** Exposes the tools while a replica is ready. A new sign-in or another
  * replica closes the previous transports, including retained references. */

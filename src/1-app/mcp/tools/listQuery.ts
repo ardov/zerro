@@ -1,6 +1,11 @@
 import type { TISODate, TISOMonth } from '@/6-shared/types'
 import { parseDate, toISODate } from '@/6-shared/helpers/date'
-import { core } from '@/zerro-core/redux'
+import type { core } from '@/zerro-core/redux'
+import type {
+  TTransactionQueryInput,
+  TTransactionRuleInput,
+  TTransactionLeafInput,
+} from './querySchema'
 import type { ReplicaView } from './replicaView'
 import { createReferences } from './references'
 
@@ -9,7 +14,7 @@ type TTransactionFilterClause = core.transactions.TTransactionFilterClause
 type TTransactionQuery = core.transactions.TTransactionQuery
 type TEnvelopeId = core.envelopes.TEnvelopeId
 
-export const listQuerySchema = core.transactions.querySchema
+export { transactionQuerySchema as listQuerySchema } from './querySchema'
 
 type Leaf = Exclude<
   TTransactionExpression,
@@ -18,12 +23,12 @@ type Leaf = Exclude<
 
 /** Replace names in a parsed query with the IDs they unambiguously identify. */
 export function resolveListQuery(
-  input: core.transactions.TTransactionQueryInput,
+  input: TTransactionQueryInput,
   view: ReplicaView
 ): TTransactionQuery {
   const refs = createReferences(view)
 
-  function leaf(part: core.transactions.TTransactionLeafInput): Leaf {
+  function leaf(part: TTransactionLeafInput): Leaf {
     switch (part.kind) {
       case 'tag':
         return { ...part, ids: part.ids.map(refs.tag) }
@@ -54,9 +59,7 @@ export function resolveListQuery(
         return part
     }
   }
-  function rule(
-    part: core.transactions.TTransactionRuleInput
-  ): TTransactionExpression {
+  function rule(part: TTransactionRuleInput): TTransactionExpression {
     switch (part.kind) {
       case 'all':
       case 'any':

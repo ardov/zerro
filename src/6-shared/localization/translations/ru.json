@@ -1,44 +1,4 @@
 {
-  "agentActivity": {
-    "other": "Проверяю запрос",
-    "actions": {
-      "listTools": "Смотрю доступные инструменты",
-      "get_accounts": "Смотрю счета",
-      "get_budget_month": "Смотрю бюджет на месяц",
-      "get_budget_months": "Сравниваю бюджеты по месяцам",
-      "get_envelope": "Смотрю конверт",
-      "get_budget_goals": "Смотрю цели",
-      "get_debtors": "Смотрю долги",
-      "get_budget_guide": "Читаю справку по бюджету",
-      "preview_budget_assignments": "Рассчитываю план бюджета",
-      "stage_budget_assignments": "Изменил назначения в бюджете",
-      "find_transaction_entities": "Ищу категории или места",
-      "search_transactions": "Ищу операции",
-      "report_transaction_activity": "Считаю итоги по операциям",
-      "open_transaction_list": "Открываю список операций",
-      "create_transaction": "Добавил операцию",
-      "edit_transactions": "Изменил операции"
-    },
-    "changedTransactions_one": "Изменил {{count}} операцию",
-    "changedTransactions_few": "Изменил {{count}} операции",
-    "changedTransactions_many": "Изменил {{count}} операций",
-    "changedTransactions_other": "Изменил {{count}} операции",
-    "unsuccessful": {
-      "stage_budget_assignments": "Не изменил назначения в бюджете",
-      "create_transaction": "Не добавил операцию",
-      "edit_transactions": "Не изменил операции"
-    },
-    "errors": {
-      "invalid_input": "Не удалось применить эти параметры.",
-      "not_found": "Совпадений нет.",
-      "ambiguous": "Есть несколько совпадений. Нужно уточнить выбор.",
-      "no_change": "Значения уже совпадают.",
-      "already_exists": "Операция с таким идентификатором уже существует.",
-      "blocked": "Сейчас это действие недоступно.",
-      "stale": "Данные изменились. Нужна повторная проверка.",
-      "internal": "Не удалось выполнить запрос."
-    }
-  },
   "dataAccount": {
     "title": "Zerro создал служебный счёт",
     "previewLabel": "В список счетов добавлен {{account}}",

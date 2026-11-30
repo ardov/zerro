@@ -1,11 +1,12 @@
 import { Bot } from 'lucide-react'
-import { i18n, resources } from '@/6-shared/localization'
+import { i18n } from '@/6-shared/localization'
 import { toast } from '@/6-shared/ui/kit/Toast'
-import type { AgentRegistry } from '@/4-features/agent'
+import type { AgentRegistry } from '../tools'
+import { en } from './messages'
 
 type ToolReply = ReturnType<AgentRegistry['callTool']>
 const t = i18n.getFixedT(null, 'agentActivity')
-const { actions, unsuccessful } = resources.en.agentActivity
+const { actions, unsuccessful } = en
 
 function activityTitle(name: string, reply?: ToolReply) {
   if (!Object.hasOwn(actions, name)) return t('other')

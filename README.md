@@ -19,7 +19,9 @@ pnpm dev
 
 Open [localhost:3000](http://localhost:3000/). Discuss larger contributions in an issue or the user chat before implementation.
 
-[Browser agent tools](public/agent-guide.md) · [Verification](docs/agents/verification.md) · [Core architecture](src/zerro-core/support/documents/README.md) · [UI conventions](docs/ui-styling.md)
+Browser MCP is enabled by default. To build Zerro without the integration, run `ZERRO_MCP=0 pnpm build`.
+
+[Browser agent tools](src/1-app/mcp/agent-guide.md) · [Verification](docs/agents/verification.md) · [Core architecture](src/zerro-core/support/documents/README.md) · [UI conventions](docs/ui-styling.md)
 
 ## Build version
 

@@ -1,3 +1,4 @@
+import loadMcp from 'virtual:zerro-mcp'
 import React, {
   lazy,
   Suspense,
@@ -43,7 +44,7 @@ import { PageHead } from '@/2-pages/About/Head'
 import { GlobalWidgets } from './GlobalWidgets'
 import { selectReplicaScope } from './replicaScope'
 
-const AgentTools = lazy(() => import('./AgentTools'))
+const AgentTools = loadMcp && lazy(loadMcp)
 const About = lazy(() => import('@/2-pages/About'))
 const Donation = lazy(() => import('@/2-pages/Donation'))
 const Token = lazy(() => import('@/2-pages/Token'))
@@ -113,7 +114,7 @@ function Application() {
           navigation={navigation}
           toolbar={navigation ? <HistoryTopBar /> : undefined}
         >
-          {navigation && (
+          {navigation && AgentTools && (
             <Suspense fallback={null}>
               <AgentTools />
             </Suspense>

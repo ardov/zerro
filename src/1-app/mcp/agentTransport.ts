@@ -1,5 +1,5 @@
-import { toolFailure, ToolError, type AgentRegistry } from '@/4-features/agent'
-import { notifyAgentCall } from './agentActivity'
+import { toolFailure, ToolError, type AgentRegistry } from './tools'
+import { notifyAgentCall } from './ui/agentActivity'
 
 type Descriptor = ReturnType<AgentRegistry['listTools']>[number]
 type ModelContext = {

@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { makeStoryStore } from 'stories/fixtures/storyStore'
 import { setToken } from '@/store/token'
 import { hydrateCorruptOutbox } from '@/store/data'
-import { i18n, resources } from '@/6-shared/localization'
+import { en } from './ui/messages'
+import { i18n } from '@/6-shared/localization'
 import { toast } from '@/6-shared/ui/kit/Toast'
 import { Bot } from 'lucide-react'
 import { bindAgentSession } from './AgentTools'
@@ -44,7 +45,7 @@ it('folds reads into one notification and colors only staged changes blue', asyn
     const api = window.zerroAgent!
     const discovered = api.listTools()
     expect(discovered.map(tool => tool.name).sort()).toEqual(
-      Object.keys(resources.en.agentActivity.actions)
+      Object.keys(en.actions)
         .filter(key => key !== 'listTools')
         .sort()
     )
@@ -129,6 +130,47 @@ it('describes reads and completed edits in Russian and counts only changed trans
       api.callTool('edit_transactions', batch)
       expect(lastTitle()).toBe('Не изменил операции')
     }
+  } finally {
+    stop()
+    await i18n.changeLanguage(originalLanguage)
+  }
+})
+
+it('keeps discovery and duplicate replies in English while the tab translates the notification', async () => {
+  const { add } = recordToasts()
+  const stop = bindAgentSession(
+    makeStoryStore('trip-transactions'),
+    openTransactionList
+  )
+  const originalLanguage = i18n.language
+  try {
+    const api = window.zerroAgent!
+    const input = {
+      requestId: 'c3adc3c4-99f9-42eb-8524-decb7a61fd55',
+      date: '2026-03-12',
+      entry: { kind: 'expense', account: 'card', amount: 3 },
+    }
+    await i18n.changeLanguage('en')
+    const catalog = api.listTools()
+    expect(api.callTool('create_transaction', input)).toMatchObject({
+      status: 'staged',
+    })
+    const duplicate = api.callTool('create_transaction', input)
+    expect(duplicate).toMatchObject({
+      error: {
+        code: 'already_exists',
+        message: expect.stringContaining('This transaction ID already exists.'),
+      },
+    })
+    expect(add.mock.lastCall?.[0].description).toBe(
+      'A transaction with this ID already exists.'
+    )
+    await i18n.changeLanguage('ru')
+    expect(api.listTools()).toEqual(catalog)
+    expect(api.callTool('create_transaction', input)).toEqual(duplicate)
+    expect(add.mock.lastCall?.[0].description).toBe(
+      'Операция с таким идентификатором уже существует.'
+    )
   } finally {
     stop()
     await i18n.changeLanguage(originalLanguage)

@@ -1,11 +1,7 @@
 import { z } from 'zod'
-import {
-  changedPeriods,
-  TrFilterMode,
-  TrFilterType,
-  type TTransactionExpression,
-  type TTransactionQuery,
-} from './query'
+import { core } from '@/zerro-core/redux'
+
+const { changedPeriods, TrFilterMode, TrFilterType } = core.transactions
 
 /** Limits of one compound rule. */
 const expressionLimits = { rules: 100, depth: 6 } as const
@@ -169,6 +165,6 @@ export type TTransactionLeafInput = Leaf
 type FitsQuery<T extends z.input<typeof transactionQuerySchema>> = T
 type FitsRule<T extends Rule> = T
 export type TDomainQueryFitsSchema = [
-  FitsQuery<TTransactionQuery>,
-  FitsRule<TTransactionExpression>,
+  FitsQuery<core.transactions.TTransactionQuery>,
+  FitsRule<core.transactions.TTransactionExpression>,
 ]
