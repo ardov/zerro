@@ -2,7 +2,8 @@ import { Button } from '@/6-shared/ui/kit/Button'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import './index.css'
-import type { TTransaction } from '@/6-shared/types'
+import type { TISODate } from '@/6-shared/types'
+import type { TCardProps } from './shared/Card'
 
 import { useTransactionDrawer } from '@/3-widgets/global/TransactionListDrawer'
 import { OutcomeCard } from './cards/OutcomeCard'
@@ -25,8 +26,19 @@ export default function Review() {
   const [year, setYear] = useState(startingYear)
   const trDrawer = useTransactionDrawer()
 
-  function showTransactions(list: TTransaction[]) {
-    trDrawer({ ids: list.map(transaction => transaction.id) })
+  const showTransactions: TCardProps['onShowTransactions'] = (...clauses) => {
+    trDrawer({
+      initialQuery: {
+        clauses: [
+          {
+            kind: 'date',
+            from: `${year}-01-01` as TISODate,
+            to: `${year}-12-31` as TISODate,
+          },
+          ...clauses,
+        ],
+      },
+    })
   }
 
   return (

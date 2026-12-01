@@ -7,11 +7,11 @@ import { useTranslation } from 'react-i18next'
 export function NoCategoryCard(props: TCardProps) {
   const yearStats = useStats(props.year)
   const { t } = useTranslation('yearReview', { keyPrefix: 'noCategory' })
-  const noTag = [
-    ...yearStats.total.incomeTransactions.filter(tr => !tr.tag),
-    ...yearStats.total.outcomeTransactions.filter(tr => !tr.tag),
-  ]
-  const count = noTag.length
+  const noCategory = yearStats.byTag.null
+  const count = noCategory
+    ? noCategory.incomeTransactions.length +
+      noCategory.outcomeTransactions.length
+    : 0
   return (
     <Card>
       <div className="flex flex-col gap-2">
@@ -19,7 +19,13 @@ export function NoCategoryCard(props: TCardProps) {
           <>
             <ButtonBase
               className="rounded-lg px-2"
-              onClick={() => props.onShowTransactions(noTag)}
+              onClick={() =>
+                props.onShowTransactions({
+                  kind: 'tag',
+                  ids: ['null'],
+                  primaryOnly: true,
+                })
+              }
             >
               <h2 className="m-0 text-center text-display font-sans">
                 {t('title', { count })}

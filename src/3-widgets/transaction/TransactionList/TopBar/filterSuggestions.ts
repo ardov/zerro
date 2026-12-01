@@ -157,7 +157,11 @@ function mergeClause(previous: Clause | undefined, next: Clause): Clause {
       previous?.kind === 'debtor') &&
     next.kind === previous.kind
   ) {
-    return { ...next, ids: [...new Set([...previous.ids, ...next.ids])] }
+    return {
+      ...previous,
+      ...next,
+      ids: [...new Set([...previous.ids, ...next.ids])],
+    }
   }
   if (previous?.kind === 'type' && next.kind === 'type') {
     return {

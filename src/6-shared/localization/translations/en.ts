@@ -918,6 +918,8 @@ export const en: typeof ru = {
     account: 'Account',
     envelope: 'Envelope',
     category: 'Category',
+    primaryCategory: 'Primary category · {{name}}',
+    withReceipt: 'With receipt',
     amount: 'Amount',
     date: 'Date',
     viewed: 'Viewed',

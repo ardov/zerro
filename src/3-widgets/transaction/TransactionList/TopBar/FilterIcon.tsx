@@ -9,6 +9,7 @@ import {
   HistoryIcon,
   AutoAwesomeIcon,
   DeleteIcon,
+  ReceiptIcon,
 } from '@/6-shared/ui/Icons'
 import type { AddableFilterKind } from './filterModel'
 
@@ -23,6 +24,7 @@ const icons = {
   changed: HistoryIcon,
   viewed: AutoAwesomeIcon,
   deleted: DeleteIcon,
+  receipt: ReceiptIcon,
 } satisfies Record<AddableFilterKind, typeof CalendarIcon>
 
 export function FilterIcon({ kind }: { kind: AddableFilterKind }) {

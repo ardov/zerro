@@ -19,6 +19,7 @@ import {
 export type StoryScenario =
   | 'debtor-navigation'
   | 'transaction-filters'
+  | 'year-review'
   | 'uncategorized-transaction'
   | 'many-merchants'
   | 'transaction-navigation'
@@ -200,6 +201,93 @@ export function makeStoryStore(scenario: StoryScenario = 'demo') {
               id: 'legacy',
               payee: 'Legacy café',
               comment: 'Coffee',
+            }),
+          },
+        })
+      }
+      case 'year-review': {
+        const current = demoState.data.current
+        const now = new Date()
+        const year = now.getFullYear() - Number(now.getMonth() < 11)
+        const expense = {
+          date: toISODate(new Date(year, 9, 9)),
+          outcome: 12,
+          incomeAccount: 'HSBC USD',
+          outcomeAccount: 'HSBC USD',
+          tag: ['Food'],
+          incomeInstrument: 1,
+          outcomeInstrument: 1,
+        }
+        return makeCoreNextDemoRootState({
+          ...current,
+          merchant: {
+            lidl: makeMerchant({ id: 'lidl', title: 'Lidl' }),
+            other: makeMerchant({ id: 'other', title: 'Other shop' }),
+          },
+          tag: {
+            ...current.tag,
+            'review-child': makeTag({
+              id: 'review-child',
+              title: 'Cafe',
+              parent: 'Food',
+              showOutcome: true,
+            }),
+            'review-other': makeTag({
+              id: 'review-other',
+              title: 'Shopping',
+              showOutcome: true,
+            }),
+          },
+          transaction: {
+            lunch: makeTransaction({
+              ...expense,
+              id: 'lunch',
+              merchant: 'lidl',
+              comment: 'Lunch groceries',
+              qrCode:
+                't=20260320T1430&s=12.00&fn=9287440301110113&i=19313&fp=1992968429&n=1',
+            }),
+            dinner: makeTransaction({
+              ...expense,
+              id: 'dinner',
+              merchant: 'lidl',
+              comment: 'Dinner groceries',
+            }),
+            cafe: makeTransaction({
+              ...expense,
+              id: 'cafe',
+              merchant: 'other',
+              tag: ['review-child'],
+              outcome: 5,
+              comment: 'Cafe purchase',
+            }),
+            legacy: makeTransaction({
+              ...expense,
+              id: 'legacy',
+              payee: 'Other shop',
+              outcome: 4,
+              tag: ['review-other', 'Food'],
+              comment: 'Shopping purchase',
+            }),
+            untagged: makeTransaction({
+              ...expense,
+              id: 'untagged',
+              tag: null,
+              comment: 'Other shop in comment',
+            }),
+            income: makeTransaction({
+              ...expense,
+              id: 'income',
+              outcome: 0,
+              income: 40,
+              comment: 'Food reimbursement',
+            }),
+            previous: makeTransaction({
+              ...expense,
+              id: 'previous',
+              date: toISODate(new Date(year - 1, 11, 31)),
+              merchant: 'lidl',
+              comment: 'Previous year purchase',
             }),
           },
         })

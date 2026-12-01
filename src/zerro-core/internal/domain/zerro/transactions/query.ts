@@ -5,6 +5,7 @@ import type { TISODate, TISOMonth } from '../../zenmoney/primitives'
 import type { TTagId } from '../../zenmoney/entities/tags'
 import {
   getTransactionMoney,
+  getTransactionPayeeName,
   getTransactionType,
   isDeletedTransaction,
   isTransactionViewed,
@@ -56,7 +57,8 @@ export type TTransactionFilterClause =
   | { kind: 'account'; ids: TAccountId[] }
   | { kind: 'debtor'; ids: string[] }
   | { kind: 'merchant'; ids: Array<string | null> }
-  | { kind: 'tag'; ids: Array<TTagId | 'null'> }
+  | { kind: 'payee'; name: string }
+  | { kind: 'tag'; ids: Array<TTagId | 'null'>; primaryOnly?: boolean }
   | { kind: 'type'; values: TrFilterType[] }
   | { kind: 'amount'; gte?: number; lte?: number; currencies?: string[] }
   | { kind: 'date'; from?: TISODate; to?: TISODate }
@@ -65,6 +67,7 @@ export type TTransactionFilterClause =
   | { kind: 'changed'; period?: TChangedPeriod; at?: number }
   | { kind: 'viewed'; value: boolean }
   | { kind: 'deleted'; mode: 'hide' | 'include' | 'only' }
+  | { kind: 'receipt' }
   | {
       kind: 'activity'
       envelopeIds: TEnvelopeId[]
@@ -137,6 +140,13 @@ function compileClause(
       const ids = new Set(clause.ids)
       return transaction => !ids.size || ids.has(transaction.merchant)
     }
+    case 'payee': {
+      if (!context?.search)
+        throw new Error('Payee name filters require query context')
+      const { merchants } = context.search
+      return transaction =>
+        getTransactionPayeeName(transaction, merchants) === clause.name
+    }
     case 'account': {
       // Nullable because a soft-deleted row can carry a leg that an account
       // deletion nulled. A filter by account simply never matches one.
@@ -155,6 +165,7 @@ function compileClause(
           context?.routing.debtAccountId
         )
         if (type !== TrType.Income && type !== TrType.Outcome) return false
+        if (clause.primaryOnly) return ids.has(transaction.tag?.[0] ?? 'null')
         if (ids.has('null') && !transaction.tag?.length) return true
         return transaction.tag?.some(id => ids.has(id)) ?? false
       }
@@ -215,6 +226,8 @@ function compileClause(
     }
     case 'viewed':
       return transaction => isTransactionViewed(transaction) === clause.value
+    case 'receipt':
+      return transaction => Boolean(transaction.qrCode)
     case 'deleted':
       if (clause.mode === 'include') return () => true
       if (clause.mode === 'only') return isDeletedTransaction

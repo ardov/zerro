@@ -1,11 +1,12 @@
 import { Button } from '@/6-shared/ui/kit/Button'
+import { ButtonBase } from '@/6-shared/ui/kit/ButtonBase'
 import type { FC } from 'react'
 import { useCallback, useMemo, useState } from 'react'
 import { core } from '@/zerro-core/redux'
 
 import { useTranslation } from 'react-i18next'
 import { Tooltip } from '@/6-shared/ui/kit/Tooltip'
-import type { TDateDraft, TFxAmount, TTransaction } from '@/6-shared/types'
+import type { TDateDraft, TFxAmount } from '@/6-shared/types'
 import type { PercentBarItem } from '@/6-shared/ui/PercentBar'
 import { PercentBar } from '@/6-shared/ui/PercentBar'
 
@@ -50,10 +51,11 @@ export function OutcomeStatCard({ year, onShowTransactions }: TCardProps) {
     tagsWithOutcome,
     createNodeFromTag
   )
-  const handleShowTransactions = useHandleShowTransactions(
-    yearStats,
-    onShowTransactions
-  )
+  const showExpenses: TCardProps['onShowTransactions'] = (...clauses) =>
+    onShowTransactions(
+      { kind: 'type', values: [core.transactions.TrFilterType.Outcome] },
+      ...clauses
+    )
 
   const nodes = useMemo(() => {
     const rawNodes = showParentOnly
@@ -77,14 +79,16 @@ export function OutcomeStatCard({ year, onShowTransactions }: TCardProps) {
   return (
     <Card>
       <div className="mt-2 flex w-4/5 flex-col gap-2">
-        <DataLine
-          name={t('yearlyExpenses')}
-          amount={totalAmount}
-          currency={currency}
-          onClick={() =>
-            onShowTransactions(yearStats.total.outcomeTransactions)
-          }
-        />
+        <ButtonBase
+          className="flex-col items-stretch text-start"
+          onClick={() => showExpenses()}
+        >
+          <DataLine
+            name={t('yearlyExpenses')}
+            amount={totalAmount}
+            currency={currency}
+          />
+        </ButtonBase>
 
         {!!totalAmount && (
           <PercentBar
@@ -97,7 +101,13 @@ export function OutcomeStatCard({ year, onShowTransactions }: TCardProps) {
         <CategoryList
           visibleNodes={visibleNodes}
           currency={currency}
-          onShowTransactions={handleShowTransactions}
+          onShowTransactions={node =>
+            showExpenses({
+              kind: 'tag',
+              ids: [node.id, ...node.childIds],
+              primaryOnly: true,
+            })
+          }
         />
 
         <div className="mt-2 flex flex-wrap justify-center gap-4">
@@ -152,37 +162,16 @@ function useCreateNodeFromTag(
         id,
         amount: nodeData?.outcome ? toDisplay(nodeData.outcome) : 0,
         color: envelope?.colorDisplay || DEFAULT_COLOR,
-        name: envelope?.name || t('unknownCategory'),
+        name:
+          id === 'null'
+            ? t('noCategory')
+            : envelope?.name || t('unknownCategory'),
         parent: parentId,
         envelopeId,
         childIds: [],
       }
     },
     [yearStats, envelopes, toDisplay, t]
-  )
-}
-
-function useHandleShowTransactions(
-  yearStats: TStats,
-  onShowTransactions: (transactions: TTransaction[]) => void
-) {
-  return useCallback(
-    (node: TDataNode) => {
-      if (!node.childIds.length) {
-        onShowTransactions(yearStats.byTag[node.id]?.outcomeTransactions || [])
-        return
-      }
-
-      const allTransactions = [
-        ...(yearStats.byTag[node.id]?.outcomeTransactions || []),
-        ...node.childIds.flatMap(
-          childId => yearStats.byTag[childId]?.outcomeTransactions || []
-        ),
-      ]
-
-      onShowTransactions(allTransactions)
-    },
-    [onShowTransactions, yearStats]
   )
 }
 
@@ -264,14 +253,18 @@ const CategoryList: FC<CategoryListProps> = ({
   return (
     <div className="mt-4 flex flex-col gap-3">
       {visibleNodes.map(point => (
-        <DataLine
+        <ButtonBase
           key={point.id}
-          name={point.name}
-          amount={point.amount}
-          color={point.color}
-          currency={currency}
+          className="flex-col items-stretch text-start"
           onClick={() => onShowTransactions(point)}
-        />
+        >
+          <DataLine
+            name={point.name}
+            amount={point.amount}
+            color={point.color}
+            currency={currency}
+          />
+        </ButtonBase>
       ))}
     </div>
   )

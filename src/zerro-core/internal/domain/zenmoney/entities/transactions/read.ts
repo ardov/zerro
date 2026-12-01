@@ -17,6 +17,14 @@ export function getTransaction(
   return transactions[id] || null
 }
 
+export function getTransactionPayeeName(
+  transaction: Pick<TTransaction, 'merchant' | 'payee'>,
+  merchants: Readonly<Record<string, { title: string }>>
+): string | null {
+  const { merchant, payee } = transaction
+  return (merchant && merchants[merchant]?.title) || payee || null
+}
+
 /** Sort once for both the full ID list and the visible transaction history. */
 export function getSortedTransactions(
   transactions: ById<TTransaction>

@@ -4,6 +4,8 @@ import {
   isSameMonth,
   isSameYear,
   isLastDayOfMonth,
+  startOfYear,
+  endOfYear,
   subDays,
 } from 'date-fns'
 import type { useTranslation } from 'react-i18next'
@@ -32,6 +34,8 @@ export function getDateFilterLabel(
   }
   if (!isSameYear(from, to))
     return `${print(from, 'd MMM yyyy')} – ${print(to, 'd MMM yyyy')}`
+  if (isSameDay(from, startOfYear(from)) && isSameDay(to, endOfYear(to)))
+    return print(from, 'yyyy')
   const year = isSameYear(from, now) ? '' : ` ${print(from, 'yyyy')}`
   if (isSameMonth(from, to)) {
     if (from.getDate() === 1 && isLastDayOfMonth(to))

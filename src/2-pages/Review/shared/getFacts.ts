@@ -42,11 +42,8 @@ export const getFactsYearly: TSelector<Record<string, TStats>> = createSelector(
       const stats = (result[year] ??= makeStatsNode())
       addToNode(stats.total, tr)
 
-      addToGroup(
-        stats.byPayee,
-        String((tr.merchant && merchants?.[tr.merchant].title) || tr.payee),
-        tr
-      )
+      const payee = core.transactions.getPayeeName(tr, merchants)
+      if (payee) addToGroup(stats.byPayee, payee, tr)
 
       const type = core.transactions.getType(tr, debtAcc)
       if (type === core.transactions.TrType.Income) {
@@ -56,7 +53,7 @@ export const getFactsYearly: TSelector<Record<string, TStats>> = createSelector(
         addToGroup(stats.byCurrency, codeMap[tr.outcomeInstrument], tr)
       }
 
-      addToGroup(stats.byTag, tr.tag ? tr.tag[0] : 'null', tr)
+      addToGroup(stats.byTag, tr.tag?.[0] ?? 'null', tr)
       addToGroup(stats.byMonth, parseDate(tr.date).getMonth().toString(), tr)
       addToGroup(stats.byWeekday, parseDate(tr.date).getDay().toString(), tr)
     }
@@ -112,7 +109,7 @@ function makeInfoNode(): TInfoNode {
 function makeStatsNode(): TStats {
   return {
     total: makeInfoNode(),
-    byPayee: {},
+    byPayee: Object.create(null),
     byCurrency: {},
     byTag: {},
     byMonth: {},

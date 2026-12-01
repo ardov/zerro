@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useEffect, useLayoutEffect, useMemo } from 'react'
-import { MemoryRouter, useNavigate } from 'react-router-dom'
+import { BrowserRouter, MemoryRouter, useNavigate } from 'react-router-dom'
 import { GlobalWidgets } from '@/1-app/GlobalWidgets'
 import { Providers } from '@/1-app/Providers'
 import { OverlayHost } from '@/6-shared/overlays'
@@ -19,6 +19,8 @@ export type AppStoryParameters = {
     /** Serializable router state for a genuinely fresh restored overlay host. */
     state?: unknown
     globalWidgets?: boolean
+    /** Use native history when a test depends on serialized state across Back. */
+    browserHistory?: boolean
   }
   /** Alt+ArrowLeft and Alt+ArrowRight drive the story's router history. */
   historyShortcuts?: boolean
@@ -77,6 +79,14 @@ function StoryRouter(props: {
   useLayoutEffect(() => {
     void i18n.changeLanguage(locale)
   }, [locale])
+
+  if (props.context.parameters.app?.browserHistory) {
+    return (
+      <BrowserRouter>
+        <OverlayHost>{props.children}</OverlayHost>
+      </BrowserRouter>
+    )
+  }
 
   return (
     <MemoryRouter

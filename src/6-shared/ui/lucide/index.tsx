@@ -55,6 +55,7 @@ import {
   MessageSquare,
   Moon,
   Plus,
+  ReceiptText,
   RefreshCw,
   RotateCcw,
   RotateCcwClock,
@@ -98,6 +99,7 @@ export const SendIcon = createIcon(Send, 'SendIcon')
 export const DoneIcon = createIcon(CircleCheck, 'DoneIcon')
 export const WarningIcon = createIcon(TriangleAlert, 'WarningIcon')
 export const CheckIcon = createIcon(Check, 'CheckIcon')
+export const ReceiptIcon = createIcon(ReceiptText, 'ReceiptIcon')
 export const DoneAllIcon = createIcon(SquareCheck, 'DoneAllIcon')
 export const VisibilityIcon = createIcon(Eye, 'VisibilityIcon')
 

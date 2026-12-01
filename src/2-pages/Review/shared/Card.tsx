@@ -1,10 +1,12 @@
 import type { HTMLAttributes } from 'react'
 import { cn } from '@/6-shared/ui/shadcn/utils'
-import type { TTransaction } from '@/6-shared/types'
+import type { core } from '@/zerro-core/redux'
 
 export type TCardProps = {
   year: string | number
-  onShowTransactions: (t: TTransaction[]) => void
+  onShowTransactions: (
+    ...clauses: core.transactions.TTransactionFilterClause[]
+  ) => void
 }
 
 export const Card = (props: HTMLAttributes<HTMLDivElement>) => (

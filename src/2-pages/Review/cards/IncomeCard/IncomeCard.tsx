@@ -23,12 +23,10 @@ export function IncomeCard(props: TCardProps) {
   const incomeTags = entries(yearStats.byTag)
     .map(([id, info]) => {
       return {
-        id: id,
-        tag: tags[id],
-        name: tags[id].uniqueName,
+        id,
+        name: tags[id]?.uniqueName ?? id,
         incomeFx: info.income,
         income: toDisplay(info.income),
-        transactions: info.incomeTransactions,
       }
     })
     .filter(tagInfo => tagInfo.income > 0)
@@ -70,7 +68,13 @@ export function IncomeCard(props: TCardProps) {
               checked={checked.includes(tagInfo.id)}
               onClick={() => toggle(tagInfo.id)}
               onDoubleClick={() =>
-                props.onShowTransactions(tagInfo.transactions)
+                props.onShowTransactions(
+                  {
+                    kind: 'type',
+                    values: [core.transactions.TrFilterType.Income],
+                  },
+                  { kind: 'tag', ids: [tagInfo.id], primaryOnly: true }
+                )
               }
             >
               {tagInfo.name} (

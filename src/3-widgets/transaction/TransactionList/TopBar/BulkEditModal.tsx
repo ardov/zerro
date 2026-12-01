@@ -84,7 +84,8 @@ export const BulkEditModal: FC<BulkEditModalProps> = ({
   const [commentChanged, setCommentChanged] = useState(false)
 
   const [prevState, setPrevState] = useState({ ids, open })
-  if (prevState.ids !== ids || prevState.open !== open) {
+  // Closing a nested picker can restore the same selection from history.
+  if (prevState.open !== open || !equalArrays(prevState.ids, ids)) {
     setPrevState({ ids, open })
     if (open) {
       setMerchant(undefined)
@@ -210,7 +211,7 @@ function isSameComments(list: TTransaction[] = []) {
 }
 
 function equalArrays(a: string[], b: string[]) {
-  return JSON.stringify(a) === JSON.stringify(b)
+  return a === b || (a.length === b.length && a.every((id, i) => id === b[i]))
 }
 
 function getTypes(list: TTransaction[] = []) {

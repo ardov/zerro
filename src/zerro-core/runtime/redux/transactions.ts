@@ -41,6 +41,7 @@ export const useType = () => {
 }
 export {
   compareTransactionDates,
+  getTransactionPayeeName as getPayeeName,
   getTransactionType as getType,
   isTransactionViewed as isViewed,
   TrType,

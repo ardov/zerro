@@ -5,7 +5,10 @@ import { core } from '@/zerro-core/redux'
 
 export type Clause = core.transactions.TTransactionFilterClause
 export type QuickFilter = { clauses: [Clause, ...Clause[]]; count: number }
-export type AddableFilterKind = Exclude<Clause['kind'], 'search' | 'activity'>
+export type AddableFilterKind = Exclude<
+  Clause['kind'],
+  'search' | 'activity' | 'payee'
+>
 export type SelectKind = 'tag' | 'account' | 'type' | 'merchant' | 'debtor'
 export type EditableFilterKind = SelectKind | 'amount' | 'date' | 'changed'
 export type AmountClause = Extract<Clause, { kind: 'amount' }>
@@ -22,6 +25,7 @@ export const filterKinds: AddableFilterKind[] = [
   'changed',
   'viewed',
   'deleted',
+  'receipt',
 ]
 
 export function upsertFilter(
@@ -49,6 +53,7 @@ export function makeDefaultClause(kind: AddableFilterKind): Clause {
     case 'amount':
     case 'date':
     case 'changed':
+    case 'receipt':
       return { kind }
     case 'viewed':
       return { kind, value: false }
@@ -130,6 +135,8 @@ export function getClauseLabel(
             id === null ? t('noMerchant') : merchants[id]?.title || id
           )
         : t('merchant')
+    case 'payee':
+      return clause.name
     case 'activity': {
       const { TrFilterMode } = core.transactions
       const name = joinLabels(
@@ -160,10 +167,14 @@ export function getClauseLabel(
       }
       return name
     }
-    case 'tag':
-      return clause.ids.length
-        ? joinLabels(clause.ids, id => tags[id]?.name || id)
-        : t('category')
+    case 'tag': {
+      if (!clause.ids.length) return t('category')
+      const name = joinLabels(clause.ids, id => tags[id]?.name || id)
+      return clause.primaryOnly &&
+        (clause.ids.length > 1 || clause.ids[0] !== 'null')
+        ? t('primaryCategory', { name })
+        : name
+    }
     case 'type':
       return clause.values.length
         ? clause.values.map(value => getTypeLabel(value, t)).join(', ')
@@ -182,6 +193,8 @@ export function getClauseLabel(
       return clause.value ? t('viewed') : t('onlyNew')
     case 'deleted':
       return clause.mode === 'only' ? t('onlyDeleted') : t('showDeleted')
+    case 'receipt':
+      return t('withReceipt')
     case 'search':
       return clause.value
   }
@@ -245,6 +258,8 @@ export function getKindLabel(
       return t('onlyNew')
     case 'deleted':
       return t('showDeleted')
+    case 'receipt':
+      return t('withReceipt')
   }
 }
 

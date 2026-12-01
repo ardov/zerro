@@ -34,6 +34,48 @@ function makeContext(
 }
 
 describe('compileTransactionQuery', () => {
+  it('matches receipts and primary categories without matching secondary categories', () => {
+    const matches = compileTransactionQuery({
+      clauses: [
+        { kind: 'receipt' },
+        { kind: 'tag', ids: ['food', 'null'], primaryOnly: true },
+      ],
+    })
+    const expense = makeTransaction({
+      outcome: 20,
+      qrCode: 'receipt',
+      tag: ['food'],
+    })
+    expect(matches(expense)).toBe(true)
+    expect(matches({ ...expense, tag: [] })).toBe(true)
+    expect(matches({ ...expense, tag: ['trip', 'food'] })).toBe(false)
+    expect(matches({ ...expense, qrCode: null })).toBe(false)
+  })
+
+  it('matches the exact payee name shown by the yearly report', () => {
+    const matches = compileTransactionQuery(
+      { clauses: [{ kind: 'payee', name: 'Lidl' }] },
+      makeContext({
+        search: {
+          accounts: {},
+          tags: {},
+          merchants: {
+            shop: { title: 'Lidl' },
+            other: { title: 'Cafe' },
+          },
+        },
+      })
+    )
+    const expense = makeTransaction({ outcome: 20, payee: 'Lidl' })
+    expect(matches(expense)).toBe(true)
+    expect(
+      matches({ ...expense, merchant: 'shop', payee: 'Imported name' })
+    ).toBe(true)
+    expect(matches({ ...expense, merchant: 'other' })).toBe(false)
+    expect(matches({ ...expense, payee: 'Lidl parking' })).toBe(false)
+    expect(matches({ ...expense, payee: null, comment: 'Lidl' })).toBe(false)
+  })
+
   it('requires every search word across the operation and its named entities', () => {
     const context = makeContext({
       search: {

@@ -85,7 +85,9 @@ export function FilterChip({
         ) : clause.kind === 'search' ? (
           <SearchIcon />
         ) : (
-          <FilterIcon kind={clause.kind} />
+          <FilterIcon
+            kind={clause.kind === 'payee' ? 'merchant' : clause.kind}
+          />
         )
       }
       onClick={() => {}}

@@ -848,6 +848,67 @@ export const SwitchingRowsResetsLocalEdits: Story = {
   },
 }
 
+export const BulkEditPlaceInList: Story = {
+  tags: ['!dev', '!autodocs'],
+  parameters: { app: { browserHistory: true } },
+  beforeEach: () => {
+    const state = window.history.state
+    return () => window.history.replaceState(state, '')
+  },
+  render: () => <Harness />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Open explicit list' })
+    )
+    const list = within(
+      await body.findByRole('dialog', { name: 'Explicit transactions' })
+    )
+    await list.findByText('Lunch groceries')
+    for (const checkbox of list.getAllByRole('checkbox'))
+      await userEvent.click(checkbox)
+    await list.findByRole('button', { name: 'Remove Selected 2 transactions' })
+    await userEvent.click(list.getByRole('button', { name: 'Actions' }))
+    await userEvent.click(await body.findByRole('menuitem', { name: 'Edit' }))
+    const form = await body.findByRole('dialog', { name: 'Edit Transactions' })
+    await waitFor(() =>
+      expect(form.contains(form.ownerDocument.activeElement)).toBe(true)
+    )
+    const edit = within(form)
+    const place = edit.getByRole('combobox', { name: 'Place Lidl' })
+    place.focus()
+    await userEvent.keyboard('{Enter}')
+    await userEvent.type(
+      await body.findByRole('combobox', { name: 'Find or create' }),
+      'Other shop'
+    )
+    const option = await body.findByRole('option', { name: 'Other shop' })
+    const pickerClosed = new Promise<void>(resolve => {
+      canvasElement.ownerDocument.defaultView!.addEventListener(
+        'popstate',
+        () => resolve(),
+        { once: true }
+      )
+    })
+    await userEvent.click(option)
+    await pickerClosed
+    await waitFor(() => expect(place).toHaveTextContent('Other shop'))
+    await userEvent.click(edit.getByRole('button', { name: 'Apply Changes' }))
+    await waitFor(() => expect(form).not.toBeVisible())
+    await waitFor(() => expect(list.getAllByText('Other shop')).toHaveLength(2))
+    await waitFor(() =>
+      expect(list.queryByRole('button', { name: 'Actions' })).toBeNull()
+    )
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(
+        body.queryByRole('dialog', { name: 'Explicit transactions' })
+      ).toBeNull()
+    )
+  },
+}
+
 export const MissingSelectedRows: Story = {
   tags: ['check'],
   render: () => <Harness />,

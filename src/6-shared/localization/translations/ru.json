@@ -880,6 +880,8 @@
     "account": "Счёт",
     "envelope": "Конверт",
     "category": "Категория",
+    "primaryCategory": "Основная категория · {{name}}",
+    "withReceipt": "С чеком",
     "amount": "Сумма",
     "date": "Дата",
     "viewed": "Просмотренные",
