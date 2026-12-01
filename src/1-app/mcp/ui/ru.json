@@ -16,7 +16,13 @@
     "report_transaction_activity": "Считаю итоги по операциям",
     "open_transaction_list": "Открываю список операций",
     "create_transaction": "Добавил операцию",
-    "edit_transactions": "Изменил операции"
+    "edit_transactions": "Изменил операции",
+    "edit_account": "Изменил настройки счёта",
+    "create_category": "Создал категорию",
+    "create_merchant": "Создал контрагента",
+    "edit_envelope": "Изменил настройки конверта",
+    "set_budget_goal": "Изменил цель",
+    "undo_agent_change": "Отменил своё изменение"
   },
   "changedTransactions_one": "Изменил {{count}} операцию",
   "changedTransactions_few": "Изменил {{count}} операции",
@@ -25,7 +31,13 @@
   "unsuccessful": {
     "stage_budget_assignments": "Не изменил назначения в бюджете",
     "create_transaction": "Не добавил операцию",
-    "edit_transactions": "Не изменил операции"
+    "edit_transactions": "Не изменил операции",
+    "edit_account": "Не изменил счёт",
+    "create_category": "Не создал категорию",
+    "create_merchant": "Не создал контрагента",
+    "edit_envelope": "Не изменил конверт",
+    "set_budget_goal": "Не изменил цель",
+    "undo_agent_change": "Не отменил изменение"
   },
   "errors": {
     "invalid_input": "Не удалось применить эти параметры.",

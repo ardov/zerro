@@ -11,3 +11,5 @@ export const useUsage = () => useAppSelector(selectUsage)
 
 export { normalizePayee } from '../../internal/domain/zenmoney/entities/merchants'
 export { findWebsiteDomain } from '../../internal/domain/zenmoney/read-models/merchantUsage'
+
+export { compileCreateMerchant as compileCreate } from '../../internal/domain/zenmoney/entities/merchants'

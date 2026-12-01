@@ -17,6 +17,21 @@ import {
 } from './envelopePresentation'
 import type { TEnvelopeId } from '../../internal/domain/zerro'
 import * as tags from './tags'
+import { selectInBudget } from './accounts'
+import { selectCurrency as selectUserCurrency } from './users'
+
+export const selectCurrencyOptions = createSelector(
+  [
+    selectInBudget,
+    selectUserCurrency,
+    (_state: RootState, current: string) => current,
+  ],
+  (accounts, userCurrency, current) => [
+    ...new Set(
+      [...accounts.map(a => a.fxCode), userCurrency, current].filter(Boolean)
+    ),
+  ]
+)
 
 export const selectDomain = fromGraph(graph.envelopes)
 // Unchanged envelopes keep their objects, so a colour drag re-renders one row.
@@ -55,9 +70,17 @@ export {
   envelopeVisibility,
   flattenStructure,
   hasEditableAppearance,
+  canRenameEnvelope as canRename,
   toEnvelopeStructureInput,
   type TEnvelopeId,
   type TEnvelopeStructureNodeInput,
   type TEnvNode,
   type TGroupNode,
+} from '../../internal/domain/zerro'
+
+export {
+  compileCreateEnvelope as compileCreate,
+  compileRenameEnvelope as compileRename,
+  compilePatchEnvelopeMeta as compileMeta,
+  compileSetEnvelopeAppearance as compileAppearance,
 } from '../../internal/domain/zerro'

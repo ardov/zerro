@@ -12,15 +12,13 @@ import {
 import { replayOutbox, undoOutbox } from '@/zerro-core/replica'
 import { transactionWriteTools } from './transactionWrites'
 
-// Created transactions get predictable IDs: new-1, new-2…
-const ids = vi.hoisted(() => ({ next: 1 }))
-vi.mock('uuid', () => ({ v1: () => `new-${ids.next++}` }))
+const requestId = 'c3adc3c4-99f9-42eb-8524-decb7a61fd55'
+const secondRequestId = 'aed64f3f-9720-4b2f-92b4-68f42627be8c'
 afterEach(() => vi.useRealTimers())
 
 function fixture(
   extraAccounts: Record<string, ReturnType<typeof makeAccount>> = {}
 ) {
-  ids.next = 1
   const data = makeStore({
     user: { 1: makeUser({ id: 1, parent: null, currency: 1 }) },
     account: {
@@ -65,12 +63,19 @@ function fixture(
 describe('agent transaction writes on the fixture replica', () => {
   it('keeps one transaction when the create response is lost and the caller reconnects', () => {
     const { call, host } = fixture()
-    const requestId = 'c3adc3c4-99f9-42eb-8524-decb7a61fd55'
     const args = {
       requestId,
       date: '2026-11-01',
       entry: { kind: 'expense', account: 'Card', amount: 12 },
     }
+    for (const badId of [undefined, 'not-a-uuid']) {
+      expect(
+        call('create_transaction', { ...args, requestId: badId })
+      ).toMatchObject({
+        error: { code: 'invalid_input', details: { fields: ['requestId'] } },
+      })
+    }
+    expect(host.commands).toHaveLength(0)
     expect(call('create_transaction', args)).toMatchObject({
       result: { transactionId: requestId },
     })
@@ -114,7 +119,9 @@ describe('agent transaction writes on the fixture replica', () => {
         received: 12,
       },
     ])
-      expect(call('create_transaction', { date, entry })).toMatchObject({
+      expect(
+        call('create_transaction', { requestId, date, entry })
+      ).toMatchObject({
         error: {
           code: 'ambiguous',
           details: { candidates: [{ id: 'card' }, { id: 'other' }] },
@@ -123,11 +130,12 @@ describe('agent transaction writes on the fixture replica', () => {
     expect(host.commands).toHaveLength(0)
     expect(
       call('create_transaction', {
+        requestId,
         date,
         entry: { kind: 'expense', account: 'other', amount: 12 },
       })
     ).toMatchObject({ status: 'staged' })
-    expect(host.data.transaction['new-1'].outcomeAccount).toBe('other')
+    expect(host.data.transaction[requestId].outcomeAccount).toBe('other')
   })
 
   it('stages a created posting by resolved IDs and exposes its receipt', () => {
@@ -140,13 +148,13 @@ describe('agent transaction writes on the fixture replica', () => {
       merchant: 'market',
     }
     expect(
-      call('create_transaction', { date: '2026-11-01', entry })
+      call('create_transaction', { requestId, date: '2026-11-01', entry })
     ).toMatchObject({
       ok: true,
       status: 'staged',
-      result: { transactionId: 'new-1', kind: 'expense', viewed: false },
+      result: { transactionId: requestId, kind: 'expense', viewed: false },
     })
-    expect(host.data.transaction['new-1']).toMatchObject({
+    expect(host.data.transaction[requestId]).toMatchObject({
       outcome: 12,
       income: 0,
       tag: ['groceries'],
@@ -170,6 +178,7 @@ describe('agent transaction writes on the fixture replica', () => {
       list().find(tool => tool.name === 'create_transaction')
     ).toMatchObject({
       inputSchema: {
+        required: expect.arrayContaining(['requestId']),
         properties: {
           viewed: {
             default: false,
@@ -180,11 +189,16 @@ describe('agent transaction writes on the fixture replica', () => {
     })
     const incoming = { kind: 'income', account: 'card', amount: 10 }
     const day = '2026-11-01'
-    call('create_transaction', { date: day, entry: incoming })
+    call('create_transaction', { requestId, date: day, entry: incoming })
     expect(
-      call('create_transaction', { date: day, entry: incoming, viewed: true })
+      call('create_transaction', {
+        requestId: secondRequestId,
+        date: day,
+        entry: incoming,
+        viewed: true,
+      })
     ).toMatchObject({
-      result: { transactionId: 'new-2', viewed: true },
+      result: { transactionId: secondRequestId, viewed: true },
     })
     const newIds = () =>
       host
@@ -193,15 +207,15 @@ describe('agent transaction writes on the fixture replica', () => {
           clauses: [{ kind: 'viewed', value: false }],
         })
         .map(row => row.id)
-    expect(newIds()).toContain('new-1')
-    expect(newIds()).not.toContain('new-2')
+    expect(newIds()).toContain(requestId)
+    expect(newIds()).not.toContain(secondRequestId)
     call('edit_transactions', {
-      ids: ['new-1'],
+      ids: [requestId],
       changes: { comment: 'edited' },
     })
-    expect(newIds()).toContain('new-1')
-    call('edit_transactions', { ids: ['new-1'], changes: { viewed: true } })
-    expect(newIds()).not.toContain('new-1')
+    expect(newIds()).toContain(requestId)
+    call('edit_transactions', { ids: [requestId], changes: { viewed: true } })
+    expect(newIds()).not.toContain(requestId)
   })
 
   it('requires both transfer amounts across currencies and keeps the two valuations', () => {
@@ -213,14 +227,15 @@ describe('agent transaction writes on the fixture replica', () => {
       sent: 15,
     }
     expect(
-      call('create_transaction', { date: '2026-11-01', entry })
+      call('create_transaction', { requestId, date: '2026-11-01', entry })
     ).toMatchObject({ ok: false, error: { code: 'invalid_input' } })
     expect(host.commands).toHaveLength(0)
     call('create_transaction', {
+      requestId,
       date: '2026-11-01',
       entry: { ...entry, received: 13 },
     })
-    expect(host.data.transaction['new-1']).toMatchObject({
+    expect(host.data.transaction[requestId]).toMatchObject({
       outcome: 15,
       income: 13,
       incomeInstrument: 2,
@@ -238,16 +253,19 @@ describe('agent transaction writes on the fixture replica', () => {
       counterparty: { payee: 'Jane' },
     }
     expect(
-      call('create_transaction', { date: '2026-11-01', entry })
+      call('create_transaction', { requestId, date: '2026-11-01', entry })
     ).toMatchObject({ ok: true })
-    expect(host.data.transaction['new-1']).toMatchObject({
+    expect(host.data.transaction[requestId]).toMatchObject({
       outcomeAccount: 'card',
       incomeAccount: 'debt',
       payee: 'Jane',
       viewed: false,
     })
     expect(
-      call('edit_transactions', { ids: ['new-1'], changes: { merchant: null } })
+      call('edit_transactions', {
+        ids: [requestId],
+        changes: { merchant: null },
+      })
     ).toMatchObject({ ok: false, error: { code: 'invalid_input' } })
     expect(host.commands).toHaveLength(1)
   })

@@ -17,7 +17,7 @@ const selectPopulated = createSelector(
 const selectList = createSelector([selectPopulated], accounts =>
   Object.values(accounts)
 )
-const selectInBudget = createSelector([selectList], accounts =>
+export const selectInBudget = createSelector([selectList], accounts =>
   accounts.filter(account => account.inBudget)
 )
 const selectSaving = createSelector([selectList], accounts =>
@@ -36,12 +36,14 @@ export type { TAccountPopulated } from '../../internal/domain/zerro/accounts/rea
 
 export {
   canEditAccount,
+  accountFormFields,
   isZerroDataAccount,
   isZerroInBudgetAccount,
 } from '../../internal/domain/zerro/accounts/read'
 
 export {
   patchAccountSettings as update,
+  compileAccountSettings as compileSettings,
   removeAccount as remove,
   type AccountSettingsPatch,
 } from './entitySettings'

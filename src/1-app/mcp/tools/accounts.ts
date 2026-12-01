@@ -1,3 +1,4 @@
+import { accountSettings } from './accountSettings'
 import { z } from 'zod'
 import { core } from '@/zerro-core/redux'
 import { isPaymentAccount, paymentAccountTitleKey } from './references'
@@ -14,6 +15,12 @@ export const getAccounts = defineTool(
       .max(16)
       .optional()
       .describe('Display currency code. Defaults to the open budget currency.'),
+    includeSettings: z
+      .boolean()
+      .default(false)
+      .describe(
+        'Include settings and native balances for editing. Null settings mean the account is read-only.'
+      ),
     offset: z
       .number()
       .int()
@@ -72,6 +79,7 @@ export const getAccounts = defineTool(
         ...(matchingNames > 1 && { matchingNames }),
         accountCurrency: native ?? null,
         archived: row.archive,
+        ...(input.includeSettings && { settings: accountSettings(row, data) }),
         inBudget: core.accounts.isZerroInBudgetAccount(row),
         balance,
       }

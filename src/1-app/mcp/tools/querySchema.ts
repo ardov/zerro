@@ -11,8 +11,18 @@ const refs = z.array(ref).min(1).max(100)
 const date = z.iso.date()
 
 const leaf = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('tag'), ids: refs }),
-  z.strictObject({ kind: z.literal('account'), ids: refs }),
+  z.strictObject({
+    kind: z.literal('tag'),
+    ids: refs.describe(
+      'Match any listed category on an income or expense. Use "null" for uncategorised. Children are separate categories.'
+    ),
+  }),
+  z.strictObject({
+    kind: z.literal('account'),
+    ids: refs.describe(
+      'Match any listed account on either side of the transaction.'
+    ),
+  }),
   z.strictObject({ kind: z.literal('debtor'), ids: refs }),
   z.strictObject({
     kind: z.literal('merchant'),
@@ -25,19 +35,30 @@ const leaf = z.discriminatedUnion('kind', [
   z
     .strictObject({
       kind: z.literal('date'),
-      from: date.optional(),
-      to: date.optional(),
+      from: date.optional().describe('Inclusive first accounting date.'),
+      to: date.optional().describe('Inclusive last accounting date.'),
     })
     .refine(({ from, to }) => from || to, 'Specify a start or end date.')
     .refine(
       ({ from, to }) => !(from && to && from > to),
       'The start date (from) must be on or before the end date (to).'
-    ),
+    )
+    .meta({
+      description:
+        'Supply from, to or both. When both are present, from must be on or before to.',
+      anyOf: [{ required: ['from'] }, { required: ['to'] }],
+    }),
   z
     .strictObject({
       kind: z.literal('amount'),
-      gte: z.number().optional(),
-      lte: z.number().optional(),
+      gte: z
+        .number()
+        .optional()
+        .describe('Inclusive minimum in the matching side’s currency.'),
+      lte: z
+        .number()
+        .optional()
+        .describe('Inclusive maximum in the matching side’s currency.'),
       currencies: refs.optional(),
     })
     .refine(
@@ -45,7 +66,16 @@ const leaf = z.discriminatedUnion('kind', [
         (gte !== undefined || lte !== undefined || currencies?.length) &&
         !(gte !== undefined && lte !== undefined && gte > lte),
       'Provide an ordered amount range or a currency.'
-    ),
+    )
+    .meta({
+      description:
+        'Supply gte, lte or currencies. Bounds apply to the same side in its own currency, with gte at most lte.',
+      anyOf: [
+        { required: ['gte'] },
+        { required: ['lte'] },
+        { required: ['currencies'] },
+      ],
+    }),
   z.strictObject({ kind: z.literal('search'), value: ref }),
   z.strictObject({
     kind: z.literal('viewed'),
@@ -58,13 +88,23 @@ const leaf = z.discriminatedUnion('kind', [
   z
     .strictObject({
       kind: z.literal('changed'),
-      at: z.number().int().optional(),
+      at: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          'Exact update timestamp in Unix milliseconds. Takes precedence over period.'
+        ),
       period: z.enum(changedPeriods.map(p => p.value)).optional(),
     })
     .refine(
       ({ at, period }) => at !== undefined || period,
       'Provide an update time or period.'
-    ),
+    )
+    .meta({
+      description: 'Supply at or a relative calendar period.',
+      anyOf: [{ required: ['at'] }, { required: ['period'] }],
+    }),
   z.strictObject({
     kind: z.literal('activity'),
     envelopeIds: z.array(ref).max(100),
@@ -125,21 +165,35 @@ function withinLimits(root: Rule) {
   return visit(root, 0)
 }
 
+const deletedKind = z.literal('deleted')
+const expressionKind = z.literal('expression')
 const clause = z.union([
   leaf,
   z.strictObject({
-    kind: z.literal('deleted'),
+    kind: deletedKind,
     mode: z.enum(['include', 'only', 'hide']),
   }),
   z.strictObject({
-    kind: z.literal('expression'),
-    rule: rule.refine(
-      withinLimits,
-      `Use at most ${expressionLimits.rules} rules and ${expressionLimits.depth} nested groups.`
-    ),
+    kind: expressionKind,
+    rule: rule
+      .refine(
+        withinLimits,
+        `Use at most ${expressionLimits.rules} rules and ${expressionLimits.depth} nested groups.`
+      )
+      .describe(
+        `Up to ${expressionLimits.rules} rules in total, nested at most ${expressionLimits.depth} levels below the root.`
+      ),
     title: z.string().trim().min(1).max(80).optional(),
   }),
 ])
+
+const filterKinds = [
+  ...leaf.options.map(option => option.shape.kind.value),
+  deletedKind.value,
+  expressionKind.value,
+]
+const combinationRule =
+  'Use each kind at most once in clauses. Top-level clauses are ANDed. For either of two accounts, put both IDs in one account clause. For more complex alternatives, put the rules inside one expression.'
 
 /** The JSON grammar of a transaction query. References are plain strings:
  * a consumer that accepts names resolves them to IDs after parsing. */
@@ -150,8 +204,16 @@ export const transactionQuerySchema = z
       .max(20)
       .refine(
         clauses => new Set(clauses.map(c => c.kind)).size === clauses.length,
-        'Put repeated filter kinds inside one expression.'
-      ),
+        combinationRule
+      )
+      .meta({
+        description: combinationRule,
+        allOf: filterKinds.map(kind => ({
+          contains: { properties: { kind: { const: kind } } },
+          minContains: 0,
+          maxContains: 1,
+        })),
+      }),
   })
   .describe(
     'Top-level filters all apply. Use one expression for groups all/any/not, IDs, or spending with explicit expense/refund evidence. A date or payment currency alone does not identify a trip.'

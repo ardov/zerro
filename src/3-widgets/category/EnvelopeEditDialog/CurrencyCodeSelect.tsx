@@ -1,6 +1,7 @@
 import type { FC } from 'react'
 import { core } from '@/zerro-core/redux'
 
+import { useAppSelector } from '@/store'
 import type { TFxCode } from '@/6-shared/types'
 import { CurrencyCodeSelect as CurrencySelect } from '@/3-widgets/currency/CurrencyCodeSelect'
 
@@ -13,12 +14,9 @@ type CurrencyCodeSelectProps = {
 
 export const CurrencyCodeSelect: FC<CurrencyCodeSelectProps> = props => {
   const { value, onChange, ...rest } = props
-  const userCurrency = core.users.useCurrency()
-  const accs = core.accounts.useInBudget()
-
-  const fxSet = new Set(accs.map(a => a.fxCode))
-  fxSet.add(userCurrency)
-  if (value) fxSet.add(value)
+  const currencies = useAppSelector(state =>
+    core.envelopes.selectCurrencyOptions(state, value)
+  )
 
   return (
     <CurrencySelect
@@ -27,7 +25,7 @@ export const CurrencyCodeSelect: FC<CurrencyCodeSelectProps> = props => {
       value={value}
       labelMode="floating"
       onChange={onChange}
-      currencies={[...fxSet]}
+      currencies={currencies}
     />
   )
 }

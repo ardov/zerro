@@ -92,10 +92,7 @@ function AccountForm({
   const [invalid, setInvalid] = useState(false)
   const { type, company, fxCode } = account
   const currencySymbol = getCurrencySymbol(fxCode)
-  const ordinary = ordinaryTypes.some(value => value === type)
-  const bankForm = type === AccountType.Ccard || type === AccountType.Checking
-  const hasBank =
-    bankForm || type === AccountType.Loan || type === AccountType.Deposit
+  const { ordinary, bankForm, hasBank } = core.accounts.accountFormFields(type)
   const instruments = core.instruments.useByCode()
   const companies = useAppSelector(core.accounts.selectCompanies)
   const bankItems = useMemo(() => {

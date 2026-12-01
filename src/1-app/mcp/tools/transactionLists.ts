@@ -204,20 +204,34 @@ const report = defineTool(
 
 const entities = defineTool(
   'find_transaction_entities',
-  'Find categories or merchants by partial name and return their IDs for transaction searches.',
+  'Find categories or merchants by partial name. Use id for transactions. Where envelopeId is present, use it to inspect or edit the corresponding budget envelope.',
   'read-only',
   z.strictObject({
     entity: z.enum(['category', 'merchant']),
     name: z.string().max(160),
     ...paging,
   }),
-  (input, { view: { data } }) => {
+  (input, { view }) => {
+    const { data } = view
+    const envelopes = view.envelopes.getAll()
     const needle = input.name.toLowerCase()
     const rows = Object.values(
       input.entity === 'category' ? data.tag : data.merchant
     )
       .filter(r => r.title.toLowerCase().includes(needle))
-      .map(r => ({ id: r.id, name: r.title }))
+      .map(r => {
+        const id = core.envelopes.envId.get(
+          input.entity === 'category'
+            ? core.envelopes.EnvType.Tag
+            : core.envelopes.EnvType.Merchant,
+          r.id
+        )
+        return {
+          id: r.id,
+          name: r.title,
+          ...(envelopes[id] && { envelopeId: id }),
+        }
+      })
     return { result: paginate(rows, input.offset, input.limit) }
   }
 )

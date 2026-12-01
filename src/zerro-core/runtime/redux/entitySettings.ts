@@ -2,6 +2,7 @@ import {
   compileOpeningBalanceAdjustment,
   type OpeningBalanceAdjustment,
 } from '../../internal/domain/zenmoney/openingBalance'
+import type { TDataStore } from '../../internal/domain/zenmoney/model/store'
 import type { AppThunk } from '@/store'
 import {
   categoryArchivePatch,
@@ -39,20 +40,24 @@ export function patchAccountSettings(
   changes: AccountSettingsPatch
 ): AppThunk {
   return executeReduxCommand(
-    state => {
-      const data = selectData(state)
-      const account = data.account[id]
-      if (!canEditAccount(account) || isZerroDataAccount(changes))
-        return { operations: [] }
-      return {
-        operations: entityOperations(
-          data,
-          compilePatchAccount(data.account, { ...changes, id })
-        ),
-      }
-    },
+    state => compileAccountSettings(selectData(state), id, changes),
     { label: { verb: 'account-settings-changed', args: { id } } }
   )
+}
+
+export function compileAccountSettings(
+  data: TDataStore,
+  id: string,
+  changes: AccountSettingsPatch
+) {
+  if (!canEditAccount(data.account[id]) || isZerroDataAccount(changes))
+    return { operations: [] }
+  return {
+    operations: entityOperations(
+      data,
+      compilePatchAccount(data.account, { ...changes, id })
+    ),
+  }
 }
 
 export function removeAccount(id: string): AppThunk {

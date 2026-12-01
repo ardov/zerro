@@ -77,3 +77,14 @@ export function isZerroInBudgetAccount(account: TAccount): boolean {
   if (account.title.endsWith('📍')) return true
   return account.inBalance
 }
+
+/** Controls offered by the account settings form for this account type. */
+export function accountFormFields(type: TAccount['type']) {
+  const bankForm = type === AccountType.Ccard || type === AccountType.Checking
+  return {
+    ordinary: bankForm || type === AccountType.Cash,
+    bankForm,
+    hasBank:
+      bankForm || type === AccountType.Loan || type === AccountType.Deposit,
+  }
+}

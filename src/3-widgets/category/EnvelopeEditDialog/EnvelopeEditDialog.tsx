@@ -145,9 +145,7 @@ const EnvelopeEditDialogForm: FC<{
       ? tags[envelope.entityId]
       : undefined
   const id = envelope.id
-  const canRename =
-    envelope.type !== core.envelopes.EnvType.Payee &&
-    id !== core.envelopes.envId.get(core.envelopes.EnvType.Tag, null)
+  const canRename = core.envelopes.canRename(id)
   const toggleArchive = async (category: core.tags.TTagPopulated) => {
     if (category.archive) {
       dispatch(core.tags.archive(category.id, 'restore'))

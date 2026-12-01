@@ -65,7 +65,7 @@ export function installAgentTransport(
             inputSchema,
             annotations: {
               readOnlyHint: effect === 'read-only',
-              consequentialHint: effect === 'staged',
+              consequentialHint: effect === 'staged' || effect === 'undone',
               untrustedContentHint: true,
             },
             execute: async input => page.callTool(name, input),

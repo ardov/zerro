@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import Decimal from 'decimal.js-light'
 import type { TISOMonth } from '@/6-shared/types'
 import { endOfMonth } from 'date-fns'
 import {
@@ -9,7 +10,13 @@ import {
 } from '@/6-shared/helpers/date'
 import { core } from '@/zerro-core/redux'
 import type { ReplicaView } from './replicaView'
-import { defineTool, paginate, resolveNamed, ToolError } from './registry'
+import {
+  defineTool,
+  paginate,
+  resolveNamed,
+  ToolError,
+  type ToolContext,
+} from './registry'
 import { getBudgetGuide, guideTopics } from './budgetGuide'
 
 type TEnvelopeId = core.envelopes.TEnvelopeId
@@ -90,6 +97,47 @@ export function envelopeChoices(view: ReplicaView) {
   }))
 }
 
+export const envelopeRef = z
+  .string()
+  .trim()
+  .min(1)
+  .describe(
+    'Envelope ID returned by a budget read or exact unambiguous name. A category uses its tag#… envelope ID.'
+  )
+export function selectedEnvelope(ref: string, cx: ToolContext) {
+  const { id } = resolveNamed(ref, envelopeChoices(cx.view), 'envelope')
+  return cx.view.envelopes.getAll()[id]
+}
+type Envelope = ReturnType<typeof selectedEnvelope>
+const { EnvType } = core.envelopes
+export function envelopeSettings(env: Envelope, cx: ToolContext) {
+  const { data } = cx.view
+  const tag = env.type === EnvType.Tag ? data.tag[env.entityId] : undefined
+  return {
+    canRename: core.envelopes.canRename(env.id),
+    name: env.originalName,
+    currency: env.currency,
+    currencies: cx.envelopeCurrencies(env.currency),
+    visibility: env.visibility,
+    keepIncome: env.keepIncome,
+    comment: env.comment,
+    ...(tag && {
+      categoryId: tag.id,
+      color: env.colorHex,
+      icon: tag.icon,
+      showIncome: tag.showIncome,
+      showOutcome: tag.showOutcome,
+      archived: !!tag.archive,
+    }),
+  }
+}
+
+export function goalValue(goal: core.goals.TGoal) {
+  return goal.type === core.goals.goalType.INCOME_PERCENT
+    ? { percent: new Decimal(goal.amount).times(100).toNumber() }
+    : { amount: goal.amount }
+}
+
 export function readBudget(view: ReplicaView, displayCurrency: string) {
   const warnings = new Set<string>()
   const ratesFor = view.fx.getGetter()
@@ -151,10 +199,10 @@ export function readBudget(view: ReplicaView, displayCurrency: string) {
     const goalData = goal
       ? {
           type: goal.goal.type,
-          amount: goal.goal.amount,
+          ...goalValue(goal.goal),
           deadline: goal.goal.end ?? null,
           currency: row.currency,
-          amountUnit: goal.goal.type === 'incomePercent' ? 'fraction' : 'money',
+          amountUnit: goal.goal.type === 'incomePercent' ? 'percent' : 'money',
           needNow: Number.isFinite(goal.needNow) ? goal.needNow : null,
           progress: Number.isFinite(goal.progress) ? goal.progress : null,
         }
@@ -292,6 +340,10 @@ const envelopeRead = defineTool(
     return {
       result: {
         ...entity,
+        settings: envelopeSettings(
+          snap.view.envelopes.getAll()[entity.id],
+          snap
+        ),
         ...page,
         items: page.items.map(month => {
           // The same shape as a budget list in the app: activity plus a date chip.

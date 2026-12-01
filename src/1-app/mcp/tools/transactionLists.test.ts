@@ -169,6 +169,32 @@ it('accepts an explicit empty set of transaction IDs', () => {
   ).toMatchObject({ ok: true, result: { total: 0 } })
 })
 
+it('publishes the one-clause-per-kind rule and accepts alternatives in one account clause', () => {
+  const api = fixture()
+  const schema = api
+    .listTools()
+    .find(tool => tool.name === 'search_transactions')!.inputSchema
+  const query = schema.properties?.query
+  const clauses =
+    typeof query === 'object' ? query.properties?.clauses : undefined
+  const ref = typeof clauses === 'object' ? clauses.$ref : undefined
+  expect(ref ? schema.$defs?.[ref.split('/').pop()!] : clauses).toMatchObject({
+    description: expect.stringContaining('both IDs in one account clause'),
+    allOf: expect.arrayContaining([
+      {
+        contains: { properties: { kind: { const: 'account' } } },
+        minContains: 0,
+        maxContains: 1,
+      },
+    ]),
+  })
+  expect(
+    api.callTool('search_transactions', {
+      query: { clauses: [{ kind: 'account', ids: ['cash', 'card'] }] },
+    })
+  ).toMatchObject({ ok: true })
+})
+
 it('rejects an unordered date range and a repeated top-level filter kind', () => {
   const api = fixture()
   for (const clauses of [

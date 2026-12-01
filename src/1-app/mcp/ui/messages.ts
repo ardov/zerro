@@ -4,6 +4,12 @@ import ru from './ru.json'
 export const en: typeof ru = {
   other: 'Checking the request',
   actions: {
+    edit_account: 'Updated account settings',
+    create_category: 'Created a category',
+    create_merchant: 'Created a counterparty',
+    edit_envelope: 'Updated envelope settings',
+    set_budget_goal: 'Updated the goal',
+    undo_agent_change: 'Undid the requested change',
     listTools: 'Checking available tools',
     get_accounts: 'Checking accounts',
     get_budget_month: 'Checking the monthly budget',
@@ -26,6 +32,12 @@ export const en: typeof ru = {
   changedTransactions_many: 'Updated {{count}} transactions',
   changedTransactions_other: 'Updated {{count}} transactions',
   unsuccessful: {
+    edit_account: 'Account settings were left unchanged',
+    create_category: 'Category was not created',
+    create_merchant: 'Counterparty was not created',
+    edit_envelope: 'Envelope settings were left unchanged',
+    set_budget_goal: 'Goal was left unchanged',
+    undo_agent_change: 'Change was not undone',
     stage_budget_assignments: 'Budget assignments were left unchanged',
     create_transaction: 'Transaction was not added',
     edit_transactions: 'Transactions were left unchanged',

@@ -232,6 +232,13 @@ function flattenStructureDescendants(
   return flat
 }
 
+export function canRenameEnvelope(envelopeId: TEnvelopeId) {
+  return (
+    envId.parse(envelopeId).type !== EnvType.Payee &&
+    envelopeId !== envId.get(EnvType.Tag, null)
+  )
+}
+
 export function compileRenameEnvelope(
   data: TDataStore,
   input: TRenameEnvelopeInput

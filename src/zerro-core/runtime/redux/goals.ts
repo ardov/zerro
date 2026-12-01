@@ -13,3 +13,5 @@ export {
   type TGoal,
   type TGoalInfo,
 } from '../../internal/domain/zerro'
+
+export { compileSetGoal as compileSet } from '../../internal/domain/zerro'

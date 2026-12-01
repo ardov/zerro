@@ -10,6 +10,8 @@ Core owns the transaction query types and matcher. The MCP module validates exte
 
 A budget preview returns a plan token, a fingerprint of the figures it showed. It values the proposed plan on a draft replica with its own projection graph, so a preview never displaces what the screen computed. Staging recomputes the plan and applies it only when the token still matches. Preview and staging stay separate tools so that clients can treat previews as read-only.
 
+Settings tools expose the controls available for each entity in the app. A successful write returns a session-local token bound to the exact Outbox command. Agent undo uses the same local undo stack as History and verifies the token at its head, the live view and the sync state before acting.
+
 Open screens record the replica they belong to. A screen recorded for another replica is hidden and cleared once the current replica is known, so a restored list never shows another account's query or title.
 
 [Agent guide](../../src/1-app/mcp/agent-guide.md) · [List and Details instances](0003-list-details-screen-instances.md)

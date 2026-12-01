@@ -2,7 +2,11 @@ import { v4 as uuid } from 'uuid'
 import { z } from 'zod'
 import type { AppStore } from '@/store'
 import { core } from '@/zerro-core/redux'
-import { selectDisplayedData } from '@/store/history'
+import { getCanUndoClientCommand, undoClientCommand } from '@/store/data'
+import {
+  selectDisplayedData,
+  selectIsHistoryPointVisible,
+} from '@/store/history'
 import { viewOf, type ReplicaView } from './replicaView'
 
 type TCompiled<R> = core.commands.TCompiled<R>
@@ -31,6 +35,8 @@ export type ToolContext = {
   summaryContext: core.transactions.TSummaryContext
   /** Stage one undoable command, compiled against the data shown now. */
   stage<R>(compile: TCompile<R>, label: TCommandLabel): R
+  envelopeCurrencies(current: string): string[]
+  undo(token: string): void
   rememberList(list: AgentListRequest): string
   recallList(ref: string): AgentListRequest
   showList?(list: AgentListRequest): void
@@ -83,9 +89,15 @@ export function resolveNamed<T extends { id: string; name: string }>(
     .map(row =>
       Object.fromEntries(
         Object.entries(row).filter(([key]) =>
-          ['id', 'name', 'parentId', 'parentName', 'currency', 'type'].includes(
-            key
-          )
+          [
+            'id',
+            'name',
+            'parentId',
+            'parentName',
+            'currency',
+            'type',
+            'country',
+          ].includes(key)
         )
       )
     )
@@ -104,7 +116,7 @@ export function paginate<T>(rows: readonly T[], offset: number, limit: number) {
   }
 }
 
-export type ToolEffect = 'read-only' | 'displayed' | 'staged'
+export type ToolEffect = 'read-only' | 'displayed' | 'staged' | 'undone'
 type Result = { result: unknown; warnings?: string[] }
 
 // WebMCP delivers JSON. Script callers can also pass cyclic or excessively
@@ -181,13 +193,40 @@ export function createRegistry(
   }: { store: AppStore; showList?: (list: AgentListRequest) => void }
 ) {
   const recentLists = new Map<string, AgentListRequest>()
-  const open = (): ToolContext => {
+  // The token belongs to this registry and the exact local command returned by the store.
+  const undoTokens = new WeakMap<object, string>()
+  const open = (onStaged: (token: string) => void): ToolContext => {
     const state = store.getState()
     return {
       view: viewOf(state),
+      envelopeCurrencies: current =>
+        core.envelopes.selectCurrencyOptions(state, current),
+      undo(token) {
+        const tail = state.data.outbox.at(-1)
+        if (
+          !tail ||
+          tail.label?.origin !== 'agent' ||
+          undoTokens.get(tail) !== token
+        )
+          throw new ToolError(
+            'stale',
+            'Only the latest pending command from this session can be undone. Inspect History.'
+          )
+        if (
+          selectIsHistoryPointVisible(state) ||
+          !getCanUndoClientCommand(state)
+        )
+          throw new ToolError(
+            'blocked',
+            'Return to the live view and wait for sync or recovery before undoing.'
+          )
+        store.dispatch(undoClientCommand())
+        undoTokens.delete(tail)
+      },
       displayCurrency: core.currency.selectDisplayCurrency(state),
       summaryContext: core.transactions.selectSummaryContext(state),
       stage(compile, label) {
+        const token = uuid()
         const { status, receipt } = store.dispatch(
           core.commands.execute(
             (current, ctx) => compile(selectDisplayedData(current), ctx),
@@ -202,6 +241,11 @@ export function createRegistry(
           )
         if (status === 'noop')
           throw new ToolError('no_change', 'The command would change nothing.')
+        const command = store.getState().data.outbox[state.data.outbox.length]
+        if (command?.label?.origin === 'agent') {
+          undoTokens.set(command, token)
+          onStaged(token)
+        }
         return receipt!
       },
       rememberList(list) {
@@ -234,10 +278,16 @@ export function createRegistry(
       try {
         const tool = byName.get(name)
         if (!tool) throw new ToolError('not_found', 'Unknown tool.')
-        const { result, warnings = [] } = tool.run(input, open)
+        let undoToken: string | undefined
+        const { result, warnings = [] } = tool.run(input, () =>
+          open(token => {
+            undoToken = token
+          })
+        )
         return {
           ok: true as const,
           status: tool.descriptor.effect,
+          ...(undoToken && { undoToken }),
           result: structuredClone(result),
           warnings: [...new Set(warnings)],
         }

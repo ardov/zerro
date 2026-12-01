@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { TISODate, TTransaction, TTransactionId } from '@/6-shared/types'
+import type { TISODate, TTransaction } from '@/6-shared/types'
 import { core } from '@/zerro-core/redux'
 import { getRootUserId } from '@/zerro-core/replica'
 import { defineTool, ToolError, type TCompile } from './registry'
@@ -118,9 +118,8 @@ const create = defineTool(
   z.strictObject({
     requestId: z
       .uuid()
-      .optional()
       .describe(
-        'A fresh UUID for this creation, also used as its transaction ID. An existing ID is never overwritten.'
+        'Required UUID for one intended transaction. Reuse it for every retry. It is also the ID to look up if the reply is lost.'
       ),
     date,
     entry: createEntry.describe(
@@ -141,9 +140,8 @@ const create = defineTool(
     const refs = createReferences(cx.view)
     if (getRootUserId(data.user) === null)
       throw new ToolError('blocked', 'The active account is not ready.')
-    const transactionId = input.requestId?.toLowerCase() as
-      TTransactionId | undefined
-    if (transactionId && data.transaction[transactionId])
+    const transactionId = input.requestId.toLowerCase()
+    if (data.transaction[transactionId])
       throw new ToolError(
         'already_exists',
         'This transaction ID already exists. Inspect the existing row before reporting success.',

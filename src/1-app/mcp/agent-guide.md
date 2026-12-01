@@ -31,14 +31,22 @@ Discovery returns the name, effect, description and JSON Schema of each tool. A 
 | `open_transaction_list`       | displayed | Show the matches to the person                                    |
 | `create_transaction`          | staged    | Record an expense, income, transfer, loan or borrowing            |
 | `edit_transactions`           | staged    | Change categories, merchant, comment or New state of transactions |
+| `edit_account`                | staged    | Change settings of an existing account                            |
+| `create_category`             | staged    | Create a spending category and its envelope                       |
+| `create_merchant`             | staged    | Create a named counterparty                                       |
+| `edit_envelope`               | staged    | Edit an envelope and its category settings                        |
+| `set_budget_goal`             | staged    | Create, change or stop an envelope goal from a month              |
+| `undo_agent_change`           | undone    | Undo one identified pending change from this session              |
 
-Each input schema describes field meanings and defaults. For example, `create_transaction` takes a positive amount in the account currency. For a transfer between currencies, supply both the amount sent and the amount received. Supply a fresh requestId (UUID) for each create. It becomes the transaction ID. If delivery is uncertain, first search by the same ID, including deleted rows where appropriate. A repeated ID still in the replica returns already_exists and never changes the row. After undo or purge, verify intent before creating again. Older callers may omit the ID. Agent-created transactions start with `viewed: false` and appear in the **New** filter. Pass `viewed: true` when the transaction has already been reviewed.
+Each input schema describes field meanings and defaults. For example, `create_transaction` takes a positive amount in the account currency. For a transfer between currencies, supply both the amount sent and the amount received. Every create requires a fresh `requestId` (UUID). It becomes the transaction ID. If delivery is uncertain, first search by the same ID, including deleted rows where appropriate. A repeated ID still in the replica returns already_exists and never changes the row. After undo or purge, verify intent before creating again. Agent-created transactions start with `viewed: false` and appear in the **New** filter. Pass `viewed: true` when the transaction has already been reviewed.
 
 `edit_transactions` applies the same `categories`, `merchant`, `comment` and `viewed` values to one or more IDs as one undoable change. Set `viewed: false` to mark a transaction **New** again. A category can be named by ID, by title or by the tag envelope ID a budget read returns.
 
 The open tab shows what the assistant does. One neutral robot follows a series of reads. A neutral robot marks list navigation, a blue robot marks a staged financial change, and an unsuccessful call shows its reason.
 
 ## Show the operations behind an answer
+
+Each top-level filter kind appears at most once and all clauses must match. For operations on either of two accounts, use one clause such as `{ kind: "account", ids: ["card", "cash"] }`. Use an expression with `any` for alternatives across different conditions.
 
 Find the trip category with `find_transaction_entities`. Use `search_transactions` to verify extra purchases and refunds. Build a spending rule from that evidence. The expense side can include any of several rules. The refund side accepts the identified incoming operations. The expression title names its filter chip.
 
@@ -87,3 +95,13 @@ Start with `get_budget_month`. Read `get_envelope` for own and whole-tree amount
 Use `preview_budget_assignments` to compare alternatives. To apply the chosen allocation, pass the same assignments and the returned `planToken` to `stage_budget_assignments`. A `stale` error means the figures changed since the preview: show the new figures and preview again.
 
 A successful financial edit stages one local command. History marks the agent as its origin. The person can undo it or send it through the usual controls. Reading and opening lists leave the Outbox untouched.
+
+## Edit settings and goals
+
+Read `get_accounts` with `includeSettings: true` before editing a named account. Monetary settings use the account currency. Changing the currency reinterprets existing numeric amounts. Confirm that consequence with the person and supply both currency codes. The available controls depend on the account type.
+
+Find categories and counterparties through `find_transaction_entities`. A new category takes a fresh UUID as its `requestId`. Reuse it if the reply is lost. For existing entries with an `envelopeId`, read `get_envelope.settings` for current values, appearance controls and eligible currencies. Use `edit_envelope` for a category's name, appearance, income/expense flags and archive scope. The name of a merchant-backed debt envelope also names the counterparty. Free-text payees and the uncategorised envelope have fixed names. Deficit carryover is read-only.
+
+`set_budget_goal` applies from the selected budget month. For example, `{envelope: "Travel", month: "next", goal: {type: "incomePercent", percent: 15}}` saves 15% of income. Reads and write receipts return `percent: 15` for that goal. Money goals use `amount` in the envelope currency. To change only the deadline of an existing balance target, pass `goal: {deadlineMonth: "2027-08"}`. Use `goal: null` to stop it. Assigned money is edited separately through the budget preview.
+
+Every successful staged edit returns an `undoToken` at the top level. To undo that edit, pass its token to `undo_agent_change`. Undo succeeds only while the matching command is the latest unsent command, in the same live session, with sync idle. On `stale`, inspect History. Repeating an undo never consumes the preceding command.

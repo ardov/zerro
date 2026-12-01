@@ -41,7 +41,10 @@ export function notifyAgentCall(name: string, reply?: ToolReply) {
   }
   toast.add({
     title,
-    type: reply.status === 'staged' ? 'info' : 'neutral',
+    type:
+      reply.status === 'staged' || reply.status === 'undone'
+        ? 'info'
+        : 'neutral',
     data: { icon: Bot },
   })
 }

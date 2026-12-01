@@ -23,3 +23,5 @@ export {
   removeCategory as remove,
 } from './entitySettings'
 export { transactionsUsingCategory } from '../../internal/domain/zenmoney/categorySettings'
+
+export { categoryArchivePatch } from '../../internal/domain/zenmoney/categorySettings'
