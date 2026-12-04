@@ -59,7 +59,7 @@ export function IncomeCard(props: TCardProps) {
           <DisplayAmount value={monthlyIncome} noShade decimals="ifOnly" />{' '}
           {t('perMonth')}
         </p>
-        <NotFunFact income={totalIncomeFx} />
+        <NotFunFact income={totalIncomeFx} year={Number(props.year)} />
       </div>
       <div className="mt-6 text-center">
         {incomeTags.map(tagInfo => (

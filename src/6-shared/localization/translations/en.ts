@@ -967,6 +967,13 @@ export const en: typeof ru = {
     incomeCard: {
       youEarned: 'You earned',
       perMonth: 'per month',
+      medianComparison:
+        'That’s {{percent}}% of the median monthly wage in Russia in {{year}}.',
+      medianWage: 'Median wage in Russia',
+      medianWageSource: 'How is the median calculated?',
+      medianDefinition:
+        'In {{year}}, the median monthly wage was {{amount}} before tax. Half of jobs paid less and half paid more.',
+      rosstatTable: 'Rosstat data by year (XLSX)',
     },
 
     outcomeCard: {

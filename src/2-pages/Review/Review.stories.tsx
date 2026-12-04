@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
 import Review from './index'
+import { NotFunFact } from './cards/IncomeCard/NotFunFact'
 
 const meta = {
   title: 'App/Review/Year in Review',
@@ -214,5 +215,34 @@ export const PurchasesAfterBulkDelete: Story = {
     )
     await closeTransactions(body)
     expect(card.getByText('Purchase of the year #3')).toBeVisible()
+  },
+}
+
+export const MedianWageByYear: Story = {
+  render: () => (
+    <>
+      <NotFunFact year={2026} income={{ RUB: 783_684 }} />
+      <NotFunFact year={2024} income={{ RUB: 783_684 }} />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    for (const [comparison, wage] of [
+      ['100% of the median monthly wage in Russia in 2025', /65\s307/],
+      ['116% of the median monthly wage in Russia in 2024', /56\s443/],
+    ] as const) {
+      const row = await canvas.findByText(comparison, { exact: false })
+      await userEvent.click(within(row).getByRole('button'))
+      const dialog = await body.findByRole('dialog', {
+        name: 'Median wage in Russia',
+      })
+      expect(dialog).toHaveTextContent(wage)
+      expect(
+        within(dialog).getByRole('link', { name: /Rosstat/ })
+      ).toHaveAttribute('href', expect.stringContaining('rosstat.gov.ru/'))
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    }
   },
 }

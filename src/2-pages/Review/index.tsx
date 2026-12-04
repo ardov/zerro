@@ -47,7 +47,11 @@ export default function Review() {
       <div className="review-container">
         <div className="flex flex-col gap-4 p-6">
           <CardTitle year={year} />
-          <IncomeCard year={year} onShowTransactions={showTransactions} />
+          <IncomeCard
+            key={year}
+            year={year}
+            onShowTransactions={showTransactions}
+          />
           <SavingsCard year={year} onShowTransactions={showTransactions} />
           <NotFunCard year={year} onShowTransactions={showTransactions} />
           <PayeeByOutcomeCard

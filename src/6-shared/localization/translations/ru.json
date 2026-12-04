@@ -928,7 +928,12 @@
 
     "incomeCard": {
       "youEarned": "Вы заработали",
-      "perMonth": "в месяц"
+      "perMonth": "в месяц",
+      "medianComparison": "Это {{percent}}% медианной зарплаты в России за {{year}} год.",
+      "medianWage": "Медианная зарплата в России",
+      "medianWageSource": "Как считают медиану?",
+      "medianDefinition": "В {{year}} году медианная зарплата составляла {{amount}} в месяц до вычета налогов. На половине рабочих мест платили меньше, на половине — больше.",
+      "rosstatTable": "Данные Росстата по годам (XLSX)"
     },
 
     "outcomeCard": {
