@@ -26,6 +26,8 @@ import {
   LoaderCircle,
   CircleQuestionMark,
   Copy,
+  CopyCheck,
+  CopyX,
   CornerUpLeft,
   CornerUpRight,
   CreditCard,
@@ -99,6 +101,8 @@ export const SendIcon = createIcon(Send, 'SendIcon')
 export const DoneIcon = createIcon(CircleCheck, 'DoneIcon')
 export const WarningIcon = createIcon(TriangleAlert, 'WarningIcon')
 export const CheckIcon = createIcon(Check, 'CheckIcon')
+export const SelectGroupIcon = createIcon(CopyCheck, 'SelectGroupIcon')
+export const DeselectGroupIcon = createIcon(CopyX, 'DeselectGroupIcon')
 export const ReceiptIcon = createIcon(ReceiptText, 'ReceiptIcon')
 export const DoneAllIcon = createIcon(SquareCheck, 'DoneAllIcon')
 export const VisibilityIcon = createIcon(Eye, 'VisibilityIcon')

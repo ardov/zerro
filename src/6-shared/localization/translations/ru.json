@@ -66,6 +66,8 @@
     "today": "Сегодня",
     "yesterday": "Вчера",
     "selectCategory": "Выберите категорию",
+    "selectCategoryGroup": "Выбрать «{{name}}» и все подкатегории",
+    "deselectCategoryGroup": "Снять выбор с категории «{{name}}» и всех подкатегорий",
     "noAccountsFound": "Счета не найдены",
     "noCategoriesFound": "Категории не найдены",
     "addCategory": "Добавить категорию",

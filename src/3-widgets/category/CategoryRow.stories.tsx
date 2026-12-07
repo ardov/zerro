@@ -81,10 +81,15 @@ function Fixtures(props: {
               makeTag({ id: 'trip', title: 'Trip', showOutcome: true }),
               makeTag({ id: 'work', title: 'Work', showOutcome: true }),
               makeTag({ id: 'income', title: 'Income', showIncome: true }),
-              makeTag({ id: 'hidden', title: 'Hidden category' }),
+              makeTag({
+                id: 'hidden',
+                title: 'Hidden category',
+                parent: 'food',
+              }),
               makeTag({
                 id: 'archived',
                 title: 'Archived category',
+                parent: 'food',
                 archive: true,
                 showIncome: true,
                 showOutcome: true,
@@ -303,6 +308,75 @@ export const FilterVisibility: Story = {
     await expect(canvas.getByLabelText('Filter query')).toHaveTextContent(
       '"clauses":[]'
     )
+  },
+}
+
+export const FilterCategoryGroup: Story = {
+  render: FilterVisibility.render,
+  play: async ({ canvasElement, step }) => {
+    const canvas = within(canvasElement)
+    const body = within(canvasElement.ownerDocument.body)
+    const groupButton = () =>
+      body.getByRole('button', { name: /Food and all subcategories$/ })
+    const expectGroupAction = (action: 'Select' | 'Deselect') =>
+      expect(groupButton()).toHaveAccessibleName(
+        `${action} Food and all subcategories`
+      )
+    const searchField = () =>
+      body.getByRole('combobox', { name: 'Select category' })
+    const expectSelection = (...ids: string[]) => {
+      const query = JSON.parse(
+        canvas.getByLabelText('Filter query').textContent!
+      )
+      expect(query.clauses[0].ids.toSorted()).toEqual(ids.toSorted())
+    }
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Search transactions' })
+    )
+    await userEvent.click(await body.findByRole('option', { name: 'Category' }))
+    await userEvent.click(await body.findByRole('option', { name: 'Trip' }))
+    const row = body
+      .getByRole('option', { name: 'Food' })
+      .getBoundingClientRect()
+    const button = groupButton().getBoundingClientRect()
+    expect(button.top).toBeGreaterThanOrEqual(row.top)
+    expect(button.bottom).toBeLessThanOrEqual(row.bottom)
+    expect(button.left).toBeGreaterThan(row.left + row.width / 2)
+    expect(button.right).toBeLessThanOrEqual(row.right)
+    await userEvent.type(searchField(), 'Food')
+
+    await step('Toggle the complete group from its search result', async () => {
+      await expect(body.queryByRole('option', { name: 'Cafe' })).toBeNull()
+      await expectGroupAction('Select')
+      await userEvent.click(groupButton())
+      expectSelection('trip', 'food', 'cafe', 'hidden', 'archived')
+      await expectGroupAction('Deselect')
+      await userEvent.pointer({ keys: '[TouchA]', target: groupButton() })
+      expectSelection('trip')
+      await expectGroupAction('Select')
+    })
+    await step('Complete a partial selection from the keyboard', async () => {
+      await userEvent.click(body.getByRole('option', { name: 'Food' }))
+      expectSelection('trip', 'food')
+      await expectGroupAction('Select')
+      await userEvent.click(searchField())
+      await userEvent.tab()
+      await expect(groupButton()).toHaveFocus()
+      await userEvent.keyboard('{Enter}')
+      expectSelection('trip', 'food', 'cafe', 'hidden', 'archived')
+      await expect(searchField()).toHaveValue('Food')
+    })
+    await step('Reopen and see the saved selection', async () => {
+      await userEvent.keyboard('{Escape}')
+      await userEvent.click(
+        await canvas.findByRole('combobox', { name: /Trip/ })
+      )
+      await expectGroupAction('Deselect')
+      await expect(body.getByRole('option', { name: 'Cafe' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      )
+    })
   },
 }
 

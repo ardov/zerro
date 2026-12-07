@@ -35,6 +35,8 @@ export type SelectSearchOptions<T extends string> = {
   showMoreLabel?: string
   /** Consumer-owned actions, outside the listbox, in the same scrollport. */
   actions?: ReactNode
+  /** A separate, focusable action beside a top-level option. */
+  renderOptionAction?: (item: SelectOption<T>) => ReactNode
 }
 
 /** Keep groups and boundaries only when they separate visible options. */
@@ -133,9 +135,18 @@ export function SelectCombobox<T extends string>(
   const hasMore = !expanded && Boolean(filtered?.hasMore)
   const positioning = useListPanelPositioning()
   const searchLabel = search.label ?? `Search ${label}`
-  const option = (item: SelectOption<T>) => (
+  const rowActions = search.renderOptionAction
+    ? visible.map(item => {
+        if ('type' in item) return null
+        const action = search.renderOptionAction?.(item)
+        return action ? { key: item.value, action } : null
+      })
+    : []
+  const hasRowActions = rowActions.some(Boolean)
+  const option = (item: SelectOption<T>, hasAction = false) => (
     <Combobox.Item
       onMouseUp={preventMouseUpSelection}
+      className={hasAction ? 'pe-12' : undefined}
       key={item.value}
       value={item.value}
       disabled={item.disabled}
@@ -219,21 +230,48 @@ export function SelectCombobox<T extends string>(
         </>
       }
     >
-      <Combobox.List ref={listRef} aria-label={label}>
-        {visible.map(item => {
-          if (!('type' in item)) return option(item)
-          if (item.type === 'separator')
-            return <ListRowSeparator key={item.id} />
-          return (
-            <Combobox.Group key={item.id}>
-              <Combobox.GroupLabel render={<ListRowHeader size={size} />}>
-                {item.label}
-              </Combobox.GroupLabel>
-              {item.items.map(option)}
-            </Combobox.Group>
-          )
-        })}
-      </Combobox.List>
+      <div className={hasRowActions ? 'grid' : 'contents'}>
+        <Combobox.List
+          ref={listRef}
+          aria-label={label}
+          className={
+            hasRowActions ? 'col-start-1 grid grid-rows-subgrid' : undefined
+          }
+          style={
+            hasRowActions
+              ? { gridRow: `1 / span ${visible.length}` }
+              : undefined
+          }
+        >
+          {visible.map((item, index) => {
+            if (!('type' in item))
+              return option(item, Boolean(rowActions[index]))
+            if (item.type === 'separator')
+              return <ListRowSeparator key={item.id} />
+            return (
+              <Combobox.Group key={item.id}>
+                <Combobox.GroupLabel render={<ListRowHeader size={size} />}>
+                  {item.label}
+                </Combobox.GroupLabel>
+                {item.items.map(child => option(child))}
+              </Combobox.Group>
+            )
+          })}
+        </Combobox.List>
+        {/* Share row tracks while keeping buttons outside the listbox and its keyboard handling. */}
+        {rowActions.map(
+          (row, index) =>
+            row && (
+              <div
+                key={row.key}
+                className="relative col-start-1 me-1 self-center justify-self-end"
+                style={{ gridRow: index + 1 }}
+              >
+                {row.action}
+              </div>
+            )
+        )}
+      </div>
     </ListPanel>
   )
   // Keep Combobox registration, validation and keyboard behavior. Only its

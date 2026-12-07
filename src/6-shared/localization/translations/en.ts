@@ -69,6 +69,8 @@ export const en: typeof ru = {
     today: 'Today',
     yesterday: 'Yesterday',
     selectCategory: 'Select category',
+    selectCategoryGroup: 'Select {{name}} and all subcategories',
+    deselectCategoryGroup: 'Deselect {{name}} and all subcategories',
     noCategoriesFound: 'No categories found',
     noAccountsFound: 'No accounts found',
     addCategory: 'Add category',
