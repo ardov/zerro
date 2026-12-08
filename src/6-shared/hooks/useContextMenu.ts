@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { useTouchHold } from './useTouchHold'
 
-const waitBeforeContextMenu = 500
 const cooldownAfterContextMenu = 800
-const moveThreshold = 10
 
 const style: React.CSSProperties = {
   userSelect: 'none',
@@ -16,9 +15,11 @@ export function useContextMenu(props: {
   onClick?: (event: React.MouseEvent) => void
   threshold?: number
 }) {
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const threshold = props.threshold || waitBeforeContextMenu
+  const lastCalledContext = useRef(0)
+  const hold = useTouchHold(event => {
+    lastCalledContext.current = Date.now()
+    props.onContextMenu?.(event)
+  }, props.threshold || undefined)
   const contextMenuCb = useRef(props.onContextMenu)
   const onClickCb = useRef(props.onClick)
   useEffect(() => {
@@ -40,58 +41,27 @@ export function useContextMenu(props: {
       }
     }
 
-    let clientX = 0
-    let clientY = 0
-    let lastCalledContext = 0
-
-    const clear = () => {
-      clearTimeout(timer.current)
-      timer.current = undefined
-    }
-
-    const onTouchStart = (event: React.TouchEvent) => {
-      clientX = event.touches[0].clientX
-      clientY = event.touches[0].clientY
-      clear()
-      timer.current = setTimeout(() => {
-        lastCalledContext = Date.now()
-        contextMenuCb.current?.(event)
-      }, threshold)
-    }
-
-    const onTouchMove = (event: React.TouchEvent) => {
-      const dx = event.touches[0].clientX - clientX
-      const dy = event.touches[0].clientY - clientY
-      if (dx * dx + dy * dy > moveThreshold * moveThreshold) clear()
-    }
-
-    const onTouchEnd = () => {
-      clear()
-    }
-
     const onContextMenu = (event: React.MouseEvent) => {
-      clear()
+      hold.cancel()
       event.preventDefault()
-      if (Date.now() - lastCalledContext < cooldownAfterContextMenu) return
+      if (Date.now() - lastCalledContext.current < cooldownAfterContextMenu)
+        return
       contextMenuCb.current?.(event)
     }
 
     const onClick = (event: React.MouseEvent) => {
-      const diff = Date.now() - lastCalledContext
+      const diff = Date.now() - lastCalledContext.current
       if (diff < cooldownAfterContextMenu) return
       onClickCb.current?.(event)
     }
 
     return {
-      onTouchStart,
-      onTouchMove,
-      onTouchEnd,
-      onTouchCancel: onTouchEnd,
+      ...hold.handlers,
       onContextMenu,
       onClick,
       style,
     }
-  }, [threshold])
+  }, [hold])
 
   return propsToPass
 }

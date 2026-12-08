@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { Provider } from 'react-redux'
 import { configureStore } from '@reduxjs/toolkit'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { rootReducer } from '@/store/rootReducer'
 import { makeTestRootState } from '@/store/testing'
 import { useAppSelector } from '@/store'
@@ -348,12 +348,33 @@ export const FilterCategoryGroup: Story = {
     await step('Toggle the complete group from its search result', async () => {
       await expect(body.queryByRole('option', { name: 'Cafe' })).toBeNull()
       await expectGroupAction('Select')
-      await userEvent.click(groupButton())
-      expectSelection('trip', 'food', 'cafe', 'hidden', 'archived')
-      await expectGroupAction('Deselect')
-      await userEvent.pointer({ keys: '[TouchA]', target: groupButton() })
-      expectSelection('trip')
-      await expectGroupAction('Select')
+      const parent = body.getByRole('option', { name: 'Food' })
+      await expect(groupButton()).not.toBeVisible()
+      if (matchMedia('(hover: hover)').matches) {
+        await userEvent.hover(parent)
+        await expect(groupButton()).toBeVisible()
+        await userEvent.click(groupButton())
+        expectSelection('trip', 'food', 'cafe', 'hidden', 'archived')
+        await userEvent.click(groupButton())
+        await userEvent.unhover(groupButton())
+        await userEvent.click(searchField())
+        await expect(groupButton()).not.toBeVisible()
+      }
+      for (const action of ['Deselect', 'Select'] as const) {
+        fireEvent.pointerDown(parent, { pointerType: 'touch' })
+        fireEvent(
+          parent,
+          Object.assign(new Event('touchstart', { bubbles: true }), {
+            touches: [{ clientX: 40, clientY: 20 }],
+          })
+        )
+        await waitFor(() => expectGroupAction(action))
+        fireEvent.touchEnd(parent)
+        fireEvent.click(parent, { detail: 1 })
+        if (action === 'Deselect')
+          expectSelection('trip', 'food', 'cafe', 'hidden', 'archived')
+        else expectSelection('trip')
+      }
     })
     await step('Complete a partial selection from the keyboard', async () => {
       await userEvent.click(body.getByRole('option', { name: 'Food' }))
@@ -362,6 +383,7 @@ export const FilterCategoryGroup: Story = {
       await userEvent.click(searchField())
       await userEvent.tab()
       await expect(groupButton()).toHaveFocus()
+      await expect(groupButton()).toBeVisible()
       await userEvent.keyboard('{Enter}')
       expectSelection('trip', 'food', 'cafe', 'hidden', 'archived')
       await expect(searchField()).toHaveValue('Food')

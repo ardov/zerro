@@ -1,5 +1,7 @@
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Combobox } from '@base-ui/react/combobox'
+import { useTouchHold } from '@/6-shared/hooks/useTouchHold'
+import { IconButton } from './Button'
 import { Field } from '@base-ui/react/field'
 import { ChevronDownIcon, SearchIcon } from '@/6-shared/ui/Icons'
 import { searchQueries } from '@/zerro-core/search'
@@ -16,6 +18,12 @@ import { ListRow, ListRowHeader, ListRowSeparator } from './ListRow'
 import { DrawerSurface } from './Drawer'
 import { useBottomSheetLayout } from './useBottomSheetLayout'
 import { useListPanelPositioning } from './useListPanelPositioning'
+
+type OptionAction = {
+  label: string
+  icon: ReactNode
+  activate: () => void
+}
 
 export type SelectSearchOptions<T extends string> = {
   label?: string
@@ -35,8 +43,8 @@ export type SelectSearchOptions<T extends string> = {
   showMoreLabel?: string
   /** Consumer-owned actions, outside the listbox, in the same scrollport. */
   actions?: ReactNode
-  /** A separate, focusable action beside a top-level option. */
-  renderOptionAction?: (item: SelectOption<T>) => ReactNode
+  /** Secondary action on a top-level option, available on hover, keyboard focus or touch hold. */
+  getOptionAction?: (item: SelectOption<T>) => OptionAction | null
 }
 
 /** Keep groups and boundaries only when they separate visible options. */
@@ -63,6 +71,42 @@ function visibleItems<T extends string>(
     separator = undefined
   }
   return result
+}
+
+function OptionWithAction({
+  action,
+  ...props
+}: Combobox.Item.Props & { action: OptionAction }) {
+  const suppressClick = useRef(false)
+  const touching = useRef(false)
+  const hold = useTouchHold(() => {
+    suppressClick.current = true
+    navigator.vibrate?.(10)
+    action.activate()
+  })
+  return (
+    <Combobox.Item
+      {...props}
+      {...hold.handlers}
+      data-option-action={props.value}
+      className="[-webkit-touch-callout:none] [@media(hover:hover)]:pe-12"
+      onPointerDown={event => {
+        touching.current = event.pointerType === 'touch'
+        suppressClick.current = false
+      }}
+      onContextMenu={event => {
+        if (touching.current) event.preventDefault()
+      }}
+      onClick={event => {
+        // The release after a hold must not also select the individual option.
+        if (suppressClick.current && event.detail !== 0) {
+          event.preventBaseUIHandler()
+          event.stopPropagation()
+        }
+        suppressClick.current = false
+      }}
+    />
+  )
 }
 
 export function SelectCombobox<T extends string>(
@@ -103,17 +147,20 @@ export function SelectCombobox<T extends string>(
   const listRef = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const popup = useRef<HTMLDivElement>(null)
+  const [hoveredAction, setHoveredAction] = useState<string | null>(null)
   const [session, setSession] = useState({
     open,
     query: search.initialQuery ?? '',
     expanded: false,
   })
-  if (session.open !== open)
+  if (session.open !== open) {
+    setHoveredAction(null)
     setSession({
       open,
       query: open ? (search.initialQuery ?? '') : '',
       expanded: false,
     })
+  }
   const { query, expanded } = session
   const labels = useMemo(
     () => new Map(options.map(option => [option.value, option.label])),
@@ -135,26 +182,32 @@ export function SelectCombobox<T extends string>(
   const hasMore = !expanded && Boolean(filtered?.hasMore)
   const positioning = useListPanelPositioning()
   const searchLabel = search.label ?? `Search ${label}`
-  const rowActions = search.renderOptionAction
+  const rowActions = search.getOptionAction
     ? visible.map(item => {
         if ('type' in item) return null
-        const action = search.renderOptionAction?.(item)
+        const action =
+          !disabled &&
+          !readOnly &&
+          !item.disabled &&
+          search.getOptionAction?.(item)
         return action ? { key: item.value, action } : null
       })
     : []
   const hasRowActions = rowActions.some(Boolean)
-  const option = (item: SelectOption<T>, hasAction = false) => (
-    <Combobox.Item
-      onMouseUp={preventMouseUpSelection}
-      className={hasAction ? 'pe-12' : undefined}
-      key={item.value}
-      value={item.value}
-      disabled={item.disabled}
-      render={optionRow(item)}
-    >
-      {item.label}
-    </Combobox.Item>
-  )
+  const option = (item: SelectOption<T>, action?: OptionAction) => {
+    const itemProps = {
+      onMouseUp: preventMouseUpSelection,
+      value: item.value,
+      disabled: item.disabled,
+      render: optionRow(item),
+      children: item.label,
+    }
+    return action ? (
+      <OptionWithAction key={item.value} {...itemProps} action={action} />
+    ) : (
+      <Combobox.Item key={item.value} {...itemProps} />
+    )
+  }
   const panel = (
     <ListPanel
       preserveHeight={Boolean(query)}
@@ -230,7 +283,26 @@ export function SelectCombobox<T extends string>(
         </>
       }
     >
-      <div className={hasRowActions ? 'grid' : 'contents'}>
+      <div
+        className={hasRowActions ? 'grid' : 'contents'}
+        onPointerOver={
+          hasRowActions
+            ? event => {
+                const row = (event.target as Element).closest<HTMLElement>(
+                  '[data-option-action]'
+                )
+                setHoveredAction(
+                  event.pointerType === 'touch'
+                    ? null
+                    : (row?.dataset.optionAction ?? null)
+                )
+              }
+            : undefined
+        }
+        onPointerLeave={
+          hasRowActions ? () => setHoveredAction(null) : undefined
+        }
+      >
         <Combobox.List
           ref={listRef}
           aria-label={label}
@@ -245,7 +317,7 @@ export function SelectCombobox<T extends string>(
         >
           {visible.map((item, index) => {
             if (!('type' in item))
-              return option(item, Boolean(rowActions[index]))
+              return option(item, rowActions[index]?.action)
             if (item.type === 'separator')
               return <ListRowSeparator key={item.id} />
             return (
@@ -264,10 +336,21 @@ export function SelectCombobox<T extends string>(
             row && (
               <div
                 key={row.key}
-                className="relative col-start-1 me-1 self-center justify-self-end"
+                data-option-action={row.key}
+                data-hovered={hoveredAction === row.key || undefined}
+                className="pointer-events-none relative col-start-1 me-1 self-center justify-self-end opacity-0 has-[:focus-visible]:pointer-events-auto has-[:focus-visible]:opacity-100 [@media(hover:hover)]:data-hovered:pointer-events-auto [@media(hover:hover)]:data-hovered:opacity-100"
                 style={{ gridRow: index + 1 }}
               >
-                {row.action}
+                <IconButton
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  muted
+                  label={row.action.label}
+                  onClick={row.action.activate}
+                >
+                  {row.action.icon}
+                </IconButton>
               </div>
             )
         )}
