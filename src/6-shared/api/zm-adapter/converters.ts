@@ -22,12 +22,12 @@ import type {
   TZmUser,
   TUser,
   TZmDiff,
-  TDiff,
+  TNormalizedPatch,
   TZmDeletionObject,
   TDeletionObject,
   TUnixTime,
   TMsTime,
-} from '6-shared/types'
+} from '@/6-shared/types'
 import { toBudgetId } from './toBudgetId'
 
 type TZmAdapter<ZmType, ClientType> = {
@@ -38,14 +38,25 @@ type TZmAdapter<ZmType, ClientType> = {
 const unixToMs = (seconds: TUnixTime): TMsTime => seconds * 1000
 const msToUnix = (date: TMsTime): TUnixTime => Math.round(date / 1000)
 
+function convertTimestamps<K extends string, T extends Record<K, number>>(
+  row: T,
+  convert: (value: number) => number,
+  ...fields: K[]
+): T {
+  const copy = { ...row }
+  const timestamps: Record<K, number> = copy
+  for (const field of fields) {
+    if (Object.hasOwn(row, field)) timestamps[field] = convert(row[field])
+  }
+  return copy
+}
+
 const changedToMs = <T extends { changed: TUnixTime }>(el: T): T =>
-  ({ ...el, changed: unixToMs(el.changed) }) as T
+  convertTimestamps(el, unixToMs, 'changed')
 const changedToUnix = <T extends { changed: TMsTime }>(el: T): T =>
-  ({ ...el, changed: msToUnix(el.changed) }) as T
+  convertTimestamps(el, msToUnix, 'changed')
 
 const changedAdapter = { toClient: changedToMs, toServer: changedToUnix }
-
-// Converters
 
 const convertInstrument: TZmAdapter<TZmInstrument, TInstrument> = changedAdapter
 const convertCountry: TZmAdapter<TZmCountry, TCountry> = {
@@ -54,8 +65,8 @@ const convertCountry: TZmAdapter<TZmCountry, TCountry> = {
 }
 const convertCompany: TZmAdapter<TZmCompany, TCompany> = changedAdapter
 const convertUser: TZmAdapter<TZmUser, TUser> = {
-  toClient: el => changedToMs({ ...el, paidTill: unixToMs(el.paidTill) }),
-  toServer: el => changedToUnix({ ...el, paidTill: msToUnix(el.paidTill) }),
+  toClient: el => convertTimestamps(el, unixToMs, 'changed', 'paidTill'),
+  toServer: el => convertTimestamps(el, msToUnix, 'changed', 'paidTill'),
 }
 const convertMerchant: TZmAdapter<TZmMerchant, TMerchant> = changedAdapter
 const convertAccount: TZmAdapter<TZmAccount, TAccount> = changedAdapter
@@ -72,19 +83,17 @@ const convertReminder: TZmAdapter<TZmReminder, TReminder> = changedAdapter
 const convertReminderMarker: TZmAdapter<TZmReminderMarker, TReminderMarker> =
   changedAdapter
 const convertTransaction: TZmAdapter<TZmTransaction, TTransaction> = {
-  toClient: el => changedToMs({ ...el, created: unixToMs(el.created) }),
-  toServer: el => changedToUnix({ ...el, created: msToUnix(el.created) }),
+  toClient: el => convertTimestamps(el, unixToMs, 'changed', 'created'),
+  toServer: el => convertTimestamps(el, msToUnix, 'changed', 'created'),
 }
 const convertDeletion: TZmAdapter<TZmDeletionObject, TDeletionObject> = {
   toClient: el => ({ ...el, stamp: unixToMs(el.stamp) }),
   toServer: el => ({ ...el, stamp: msToUnix(el.stamp) }),
 }
 
-/** Main diff converter */
-export const convertDiff: TZmAdapter<TZmDiff, TDiff> = {
+export const convertDiff: TZmAdapter<TZmDiff, TNormalizedPatch> = {
   toClient: d => {
-    const t0 = performance.now()
-    let r: TDiff = { serverTimestamp: 0 }
+    const r: TNormalizedPatch = { serverTimestamp: 0 }
     if (d.serverTimestamp) r.serverTimestamp = unixToMs(d.serverTimestamp)
     if (d.deletion) r.deletion = d.deletion.map(convertDeletion.toClient)
     if (d.instrument)
@@ -101,14 +110,11 @@ export const convertDiff: TZmAdapter<TZmDiff, TDiff> = {
       r.reminderMarker = d.reminderMarker.map(convertReminderMarker.toClient)
     if (d.transaction)
       r.transaction = d.transaction.map(convertTransaction.toClient)
-    const t1 = performance.now()
-    console.log('convertDiff.toClient', t1 - t0)
     return r
   },
 
   toServer: d => {
-    const t0 = performance.now()
-    let r: TZmDiff = { serverTimestamp: 0 }
+    const r: TZmDiff = { serverTimestamp: 0 }
     if (d.serverTimestamp) r.serverTimestamp = msToUnix(d.serverTimestamp)
     if (d.deletion) r.deletion = d.deletion.map(convertDeletion.toServer)
     if (d.instrument)
@@ -125,8 +131,6 @@ export const convertDiff: TZmAdapter<TZmDiff, TDiff> = {
       r.reminderMarker = d.reminderMarker.map(convertReminderMarker.toServer)
     if (d.transaction)
       r.transaction = d.transaction.map(convertTransaction.toServer)
-    const t1 = performance.now()
-    console.log('convertDiff.toServer', t1 - t0)
     return r
   },
 }

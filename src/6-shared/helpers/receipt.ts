@@ -1,31 +1,24 @@
-import { TDateDraft } from '6-shared/types'
+import type { TDateDraft } from '@/6-shared/types'
 import { isValidDate, parseDate } from './date'
 
-interface TReciept {
-  /** Timestamp */
+interface TReceipt {
   t: Date
-  /** Amount */
   s: number
-  /**  */
   fn: string
-  /** Reciept number */
   i: string
-  /**  */
   fp: string
-  /** Type of transaction */
   n: string
 }
 
-// Reciept string looks like this
+// Receipt string looks like this
 // t=20211028T1636&s=1299.00&fn=9287440301110113&i=19313&fp=1992968429&n=1
 
-/** Parses reciept string */
-export function parseReceipt(string: string): TReciept | null {
+export function parseReceipt(string: string): TReceipt | null {
   try {
     return parseReceiptUnsafe(string)
   } catch (e) {
-    console.error('Error parsing reciept', e)
-    console.error('Reciept:', string)
+    console.error('Error parsing receipt', e)
+    console.error('Receipt:', string)
     return null
   }
 }
@@ -41,11 +34,11 @@ function stringToObject(str: string) {
   )
 }
 
-function parseReceiptUnsafe(string: string): TReciept {
-  let obj = stringToObject(string)
+function parseReceiptUnsafe(string: string): TReceipt {
+  const obj = stringToObject(string)
   const date = parseDate(obj.t as TDateDraft)
   if (!isValidDate(date) || isNaN(+obj.s)) {
-    throw new Error('Unknown reciept format')
+    throw new Error('Unknown receipt format')
   }
   return {
     t: date,
@@ -54,5 +47,5 @@ function parseReceiptUnsafe(string: string): TReciept {
     i: obj.i || '',
     fp: obj.fp || '',
     n: obj.n || '',
-  } as TReciept
+  } as TReceipt
 }

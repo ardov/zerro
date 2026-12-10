@@ -1,4 +1,5 @@
-import { TFxCode } from '6-shared/types'
+import type { TFxCode } from '@/6-shared/types'
+import { round } from './currencyHelpers'
 import currencySymbols from './currencySymbols.json'
 
 const currencyInfo = currencySymbols as Record<
@@ -6,8 +7,20 @@ const currencyInfo = currencySymbols as Record<
   { name: string; symbol?: string }
 >
 
-const thousandSeparator = ' '
-const decimalSeparator = ','
+export type MoneyDecimals = number | 'ifOnly' | 'ifAny'
+const subcentFormat = new Intl.NumberFormat('ru-RU', {
+  useGrouping: false,
+  maximumSignificantDigits: 2,
+})
+export const formatAmountToFourDecimals = new Intl.NumberFormat('ru-RU', {
+  maximumFractionDigits: 4,
+}).format
+const moneySeparator = '\u00a0'
+export const moneyDecimalSeparator = ','
+
+export function groupMoneyInteger(integer: string): string {
+  return integer.replace(/\B(?=(\d{3})+(?!\d))/g, moneySeparator)
+}
 
 export function getCurrencySymbol(code: TFxCode): string {
   return currencyInfo[code]?.symbol || code
@@ -15,20 +28,14 @@ export function getCurrencySymbol(code: TFxCode): string {
 
 function formatNumber(number: number, decimals: number): string {
   const parts = number.toFixed(decimals).split('.')
-  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, thousandSeparator)
-  return parts.join(decimalSeparator)
+  parts[0] = groupMoneyInteger(parts[0])
+  return parts.join(moneyDecimalSeparator)
 }
 
-/**
- * Formats number using thousand separator and decimal separator.
- * @param number - Number to format.
- * @param currency - currency code.
- * @param decimals - Number of decimals to show or 'ifOnly' or 'ifAny' to automatically determine the number of decimals.
- */
 export function formatMoney(
   number: number,
   currency?: TFxCode | null,
-  decimals: number | undefined | 'ifOnly' | 'ifAny' = 2
+  decimals: MoneyDecimals = 2
 ): string {
   if (decimals === 'ifOnly') {
     decimals = number !== 0 && number < 1 && number > -1 ? 2 : 0
@@ -38,31 +45,23 @@ export function formatMoney(
   }
   const value = formatNumber(number, decimals)
   if (currency) {
-    return value + ' ' + getCurrencySymbol(currency)
+    return value + moneySeparator + getCurrencySymbol(currency)
   }
   return value
 }
 
-/**
- * Formats number using thousand separator and decimal separator.
- * @param number - Number to format.
- * @param currency - currency code.
- * @param decimals - Number of decimals to show
- */
-export function getFormattedParts(
-  number: number,
+/** Keep the first significant digits when a real FX value would display as zero. */
+export function formatValuation(
+  value: number,
   currency?: TFxCode | null,
-  decimals = 2
-) {
-  const parts = Math.abs(number).toFixed(decimals).split('.')
-  return {
-    original: number,
-    sign: number < 0 ? '-' : number > 0 ? '+' : '',
-    value: formatNumber(number, decimals),
-    decimals: parts[1],
-    decimalSeparator,
-    currency: currency ? getCurrencySymbol(currency) : '',
+  decimals: MoneyDecimals = 2
+): string {
+  const rounded = round(value)
+  if (value !== 0 && rounded === 0) {
+    const text = subcentFormat.format(value)
+    return currency ? text + moneySeparator + getCurrencySymbol(currency) : text
   }
+  return formatMoney(rounded, currency, decimals)
 }
 
 export function rateToWords(

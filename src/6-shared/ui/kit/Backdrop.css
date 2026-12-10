@@ -1,0 +1,16 @@
+@layer components {
+  /* Modals render outside #root so the page can scale without scaling the modal. */
+  #root {
+    transition: scale 250ms ease-out;
+  }
+
+  :root:has(.kit-modal-backdrop[data-open]) #root {
+    scale: 0.99;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #root {
+      transition: none;
+    }
+  }
+}

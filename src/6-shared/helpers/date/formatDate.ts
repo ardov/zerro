@@ -1,21 +1,56 @@
-import { isToday, format, isYesterday, isThisYear } from 'date-fns'
+import {
+  isToday,
+  format,
+  formatDistanceToNow,
+  isYesterday,
+  isThisYear,
+} from 'date-fns'
 import { ru } from 'date-fns/locale/ru'
 import { enGB as en } from 'date-fns/locale/en-GB'
-import { TDateDraft } from '6-shared/types'
+import type { TDateDraft } from '@/6-shared/types'
 import { t } from 'i18next'
 import { parseDate } from './utils'
-import { i18n } from '6-shared/localization'
+import { i18n } from '@/6-shared/localization'
 
-/**
- * Formats date.
- * @link https://date-fns.org/v2.25.0/docs/format doc
- * @param date
- * @param template
- */
+const DAY = 24 * 60 * 60 * 1000
+
+export function formatTimeAgo(date: TDateDraft): string {
+  const d = parseDate(date)
+  const elapsed = Date.now() - d.getTime()
+  if (elapsed < 0 || elapsed >= DAY)
+    return formatDate(date, 'd MMM yyyy, HH:mm')
+  return formatDistanceToNow(d, { addSuffix: true, locale: getDateLocale() })
+}
+
+export function formatTransactionTimestamp(date: TDateDraft): string {
+  const d = parseDate(date)
+  const elapsed = Date.now() - d.getTime()
+  if (elapsed >= 0 && elapsed < 60_000) return t('common:justNow')
+  if (elapsed >= 0 && elapsed < 3_600_000)
+    return t('common:minutesAgo', { count: Math.floor(elapsed / 60_000) })
+  const time = formatDate(d, 'HH:mm')
+  if (isToday(d)) return `${t('common:today')}, ${time}`
+  if (isYesterday(d)) return `${t('common:yesterday')}, ${time}`
+  return formatAbsoluteTimestamp(d)
+}
+
+/** The day and the minute, never relative: for a label that outlives the
+ * moment it was written in, such as a filter by one exact time. */
+export function formatAbsoluteTimestamp(date: TDateDraft): string {
+  const d = parseDate(date)
+  const day = formatDate(d, isThisYear(d) ? 'd MMM' : 'd MMM yyyy')
+  return `${day.replace(/\./g, '')}, ${formatDate(d, 'HH:mm')}`
+}
+
+/** Read the date-fns locale at call time so language changes reach calendars and date labels. */
+export function getDateLocale(
+  language = i18n.resolvedLanguage || i18n.language
+) {
+  return language === 'ru' ? ru : en
+}
+
 export function formatDate(date: TDateDraft, template?: string): string {
-  // TODO: need more elegant solution 😬
-  const locale = (i18n.resolvedLanguage || i18n.language) === 'ru' ? ru : en
-  const opts = { locale }
+  const opts = { locale: getDateLocale() }
   const d = parseDate(date)
   if (template) return format(d, template, opts)
   const thisYearDate = format(d, `d MMMM, EEEEEE`, opts)

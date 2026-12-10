@@ -1,0 +1,59 @@
+@layer components {
+  .text-swap {
+    --text-swap-distance: 4px;
+    --text-swap-blur: 2px;
+    --text-swap-duration: 200ms;
+    --text-swap-easing: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+
+    &[data-direction='backward'] {
+      --text-swap-distance: -4px;
+    }
+
+    &[data-changing] > span {
+      animation-duration: var(--text-swap-duration);
+      animation-timing-function: var(--text-swap-easing);
+      animation-fill-mode: both;
+    }
+
+    &[data-changing] > .text-swap-outgoing {
+      animation-name: text-swap-exit;
+    }
+
+    &[data-changing] > .text-swap-current {
+      animation-name: text-swap-enter;
+    }
+  }
+
+  @keyframes text-swap-exit {
+    from {
+      opacity: 1;
+      filter: blur(0);
+      transform: translateY(0);
+    }
+    to {
+      opacity: 0;
+      filter: blur(var(--text-swap-blur));
+      transform: translateY(calc(-1 * var(--text-swap-distance)));
+    }
+  }
+
+  @keyframes text-swap-enter {
+    from {
+      opacity: 0;
+      filter: blur(var(--text-swap-blur));
+      transform: translateY(var(--text-swap-distance));
+    }
+    to {
+      opacity: 1;
+      filter: blur(0);
+      transform: translateY(0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .text-swap,
+    .text-swap[data-direction='backward'] {
+      --text-swap-distance: 0px;
+    }
+  }
+}

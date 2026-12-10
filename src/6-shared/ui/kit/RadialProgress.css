@@ -1,0 +1,43 @@
+@layer components {
+  .radial-progress-activity {
+    transform-box: view-box;
+    transform-origin: center;
+    transition: 0.5s ease-out 0.1s;
+    animation: radial-progress-activity 3s linear infinite paused;
+  }
+
+  /* Pause in place to let the dashes close without turning the ring or repainting at rest. */
+  .radial-progress-activity[data-moving] {
+    animation-play-state: running;
+  }
+
+  .radial-progress-activity ~ circle {
+    transition: 0.5s ease-out;
+  }
+
+  .radial-progress-activity ~ path {
+    transition: 0.3s ease-out;
+  }
+
+  .radial-progress-activity ~ path[data-completed] {
+    transition-delay: 0.4s;
+  }
+
+  @keyframes radial-progress-activity {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .radial-progress-activity ~ circle,
+    .radial-progress-activity ~ path,
+    .radial-progress-activity {
+      transition: none;
+    }
+    .radial-progress-activity,
+    .radial-progress-activity[data-moving] {
+      animation: none;
+    }
+  }
+}

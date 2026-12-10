@@ -1,0 +1,24 @@
+@layer components {
+  /* Mask only the scrolling content so the surface stays whole. Match scroll padding to the fade to keep focused rows visible. */
+  .kit-edge-fade {
+    --kit-fade-size: 24px;
+    --kit-fade-start: min(
+      var(--scroll-area-overflow-y-start, 0px),
+      var(--kit-fade-size)
+    );
+    --kit-fade-end: min(
+      var(--scroll-area-overflow-y-end, 0px),
+      var(--kit-fade-size)
+    );
+
+    scroll-padding-block: var(--kit-fade-size)
+      calc(var(--kit-fade-size) + var(--kit-scroll-bottom-inset, 0px));
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      #000 var(--kit-fade-start),
+      #000 calc(100% - var(--kit-fade-end)),
+      transparent
+    );
+  }
+}

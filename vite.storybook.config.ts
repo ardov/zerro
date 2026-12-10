@@ -1,0 +1,44 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import tailwindcss from '@tailwindcss/vite'
+import { defineConfig } from 'vite'
+import { buildMetadata } from './tools/buildMetadata'
+
+const root = path.dirname(fileURLToPath(import.meta.url))
+
+/** Repeat the layer aliases here because .storybook files resolve against tsconfig.node.json, which has no paths. */
+export default defineConfig({
+  plugins: [tailwindcss(), buildMetadata()],
+  optimizeDeps: {
+    include: [
+      'clsx',
+      'tailwind-merge',
+      '@dnd-kit/core',
+      '@sentry/browser',
+      'recharts',
+      '@base-ui/react/button',
+      '@base-ui/react/field',
+      '@base-ui/react/input',
+      '@base-ui/react/popover',
+      '@base-ui/react/drawer',
+      '@base-ui/react/dialog',
+      '@base-ui/react/alert-dialog',
+      '@base-ui/react/context-menu',
+      '@base-ui/react/toolbar',
+    ],
+  },
+  resolve: {
+    tsconfigPaths: true,
+    alias: {
+      '@': path.resolve(root, 'src'),
+      '1-app': path.resolve(root, 'src/1-app'),
+      '2-pages': path.resolve(root, 'src/2-pages'),
+      '3-widgets': path.resolve(root, 'src/3-widgets'),
+      '4-features': path.resolve(root, 'src/4-features'),
+      '6-shared': path.resolve(root, 'src/6-shared'),
+      store: path.resolve(root, 'src/store'),
+      'zerro-core': path.resolve(root, 'src/zerro-core'),
+      stories: path.resolve(root, 'stories'),
+    },
+  },
+})

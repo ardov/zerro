@@ -1,0 +1,3 @@
+export function cycle<T>(list: readonly T[], current: T): T {
+  return list[(list.indexOf(current) + 1) % list.length]
+}

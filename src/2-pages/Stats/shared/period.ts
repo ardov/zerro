@@ -1,5 +1,6 @@
-import { TISODate } from '6-shared/types'
-import { GroupBy, toGroup, toISODate } from '6-shared/helpers/date'
+import type { TISODate } from '@/6-shared/types'
+import type { GroupBy } from '@/6-shared/helpers/date'
+import { toGroup, toISODate } from '@/6-shared/helpers/date'
 import { useTranslation } from 'react-i18next'
 
 export enum Period {
@@ -12,17 +13,17 @@ export function getStart(
   period: Period,
   aggregation: GroupBy
 ): TISODate | undefined {
-  if (period === Period.All) return undefined //'2000-01-01' as TISODate
+  if (period === Period.All) return undefined
   if (period === Period.LastYear) {
     const date = new Date()
     date.setFullYear(date.getFullYear() - 1)
-    date.setDate(date.getDate() + 1) // Exclude the first day
+    date.setDate(date.getDate() + 1)
     return toGroup(toISODate(date), aggregation)
   }
   if (period === Period.ThreeYears) {
     const date = new Date()
     date.setFullYear(date.getFullYear() - 3)
-    date.setDate(date.getDate() + 1) // Exclude the first day
+    date.setDate(date.getDate() + 1)
     return toGroup(toISODate(date), aggregation)
   }
   throw new Error(`Unknown period: ${period}`)
@@ -35,15 +36,9 @@ export const nextPeriod = (current: Period) => {
   return order[nextIdx]
 }
 
-/**
- * Returns the localized title of the period
- */
-export const PeriodTitle = (props: { period: Period }) => {
+export function usePeriodTitle(period: Period): string {
   const { t } = useTranslation('analytics')
-  const { period } = props
-  if (period === Period.All) return t('period_all')
   if (period === Period.LastYear) return t('period_year')
   if (period === Period.ThreeYears) return t('period_3years')
-  console.error(`Unknown period: ${period}`)
-  return null
+  return t('period_all')
 }

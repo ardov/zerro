@@ -1,57 +1,147 @@
-import React from 'react'
-import { Drawer, Box } from '@mui/material'
-import { registerPopover } from '6-shared/historyPopovers'
-import { TTransactionId } from '6-shared/types'
+import { useCallback, type ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
+import { DrawerSurface } from '@/6-shared/ui/kit/Drawer'
+import { AdaptivePanel } from '@/6-shared/ui/layout/AdaptivePanel'
+import { defineScreen, useIsTopScreen } from '@/6-shared/overlays'
+import { useCachedValue } from '@/6-shared/hooks/useCachedValue'
+import type { TTransactionId } from '@/6-shared/types'
 import {
   TransactionPreview,
-  TransactionPreviewProps,
+  TrEmptyState,
 } from '../transaction/TransactionPreview'
+import { useTransactionHandover } from '../transaction/TransactionPreview/useTransactionHandover'
+import { usePendingEdit } from '../transaction/TransactionPreview/usePendingEdit'
+import { useTransactionDrawer } from './TransactionListDrawer'
 
-export type TransactionPreviewDrawerProps = {
-  id: TTransactionId
-  onOpenOther?: TransactionPreviewProps['onOpenOther']
-  onSelectSimilar?: TransactionPreviewProps['onSelectSimilar']
+/** Opening another transaction in the same screen replaces its entry, so Back still returns to the page. */
+export const transactionScreen = defineScreen<TTransactionId>('transaction')
+
+/** Read saved previews from before lists owned their own Details instance. */
+const modalTransactionScreen = defineScreen<TTransactionId>('modalTransaction')
+
+export const transactionSummaryScreen = defineScreen<true>('transactionSummary')
+
+type SummarySlot = (onClose?: () => void) => ReactNode
+
+export function useTransactionPreview() {
+  return transactionScreen.useOpen()
 }
 
-const trDrawerHooks = registerPopover('transaction-preview-drawer', {
-  id: '',
-} as TransactionPreviewDrawerProps)
-
-export const useTransactionPreview = trDrawerHooks.useMethods
-
-export const SmartTransactionPreview = () => {
-  const drawer = trDrawerHooks.useProps()
-  const { id, onOpenOther = () => {}, onSelectSimilar } = drawer.extraProps
-  const { onClose, open } = drawer.displayProps
+export const TransactionPreviewDrawer = () => {
+  const { pathname } = useLocation()
   return (
-    <Drawer
-      anchor="right"
-      onClose={onClose}
-      open={open}
-      sx={contentSx}
-      keepMounted={false}
-    >
-      <Box
-        sx={{
-          height: '100vh',
-          display: 'flex',
-          flexDirection: 'column',
-          minWidth: 320,
-        }}
-      >
-        <TransactionPreview
-          id={id}
-          onClose={onClose}
-          onOpenOther={onOpenOther}
-          onSelectSimilar={onSelectSimilar}
-        />
-      </Box>
-    </Drawer>
+    <>
+      {!pathname.startsWith('/transactions') && (
+        <TransactionScreenDrawer screen={transactionScreen} />
+      )}
+      <TransactionScreenDrawer screen={modalTransactionScreen} />
+    </>
   )
 }
 
-const drawerWidth = { xs: '100vw', sm: 360 }
-const contentSx = {
-  width: drawerWidth,
-  [`& .MuiDrawer-paper`]: { width: drawerWidth },
+export function TransactionScreenPanel({
+  docked,
+  summary,
+  summaryByDefault,
+}: {
+  docked: boolean
+  summary?: SummarySlot
+  summaryByDefault?: boolean
+}) {
+  return (
+    <TransactionScreenDrawer
+      screen={transactionScreen}
+      docked={docked}
+      adaptive
+      summary={summary}
+      summaryByDefault={summaryByDefault}
+    />
+  )
+}
+
+function TransactionScreenDrawer({
+  screen,
+  docked = false,
+  adaptive = false,
+  summary,
+  summaryByDefault = false,
+}: {
+  screen: typeof transactionScreen
+  docked?: boolean
+  adaptive?: boolean
+  summary?: SummarySlot
+  summaryByDefault?: boolean
+}) {
+  const { t } = useTranslation(['common', 'transactionSummary'])
+  const [summaryValue, setSummary] = transactionSummaryScreen.use()
+  const summaryOpen = !!summary && !!summaryValue
+  const active = useIsTopScreen(
+    screen.name,
+    summary ? transactionSummaryScreen.name : undefined
+  )
+  const pending = usePendingEdit()
+  const openList = useTransactionDrawer()
+  const [id, setId] = screen.use(pending.finish)
+  const openOther = screen.useOpen()
+  const remove = screen.useRemove()
+  const onClose = useCallback(
+    () => (id ? setId(null) : setSummary(null)),
+    [id, setId, setSummary]
+  )
+  const shownId = useTransactionHandover(id, remove)
+  const currentId = docked ? id : shownId
+  // A closing drawer keeps what it showed until it has slid out.
+  const kind = id ? 'transaction' : summaryOpen ? 'summary' : null
+  const shownKind = useCachedValue(kind, !!kind)
+  const currentKind = docked ? kind : shownKind
+  const resting = docked && summaryByDefault
+
+  const controller = {
+    open: !!kind,
+    setOpen: (open: boolean) => {
+      if (!open) onClose()
+    },
+  }
+  const content =
+    currentKind === 'summary' && summary ? (
+      summary(resting ? undefined : onClose)
+    ) : currentKind === 'transaction' && currentId ? (
+      <TransactionPreview
+        id={currentId}
+        onClose={onClose}
+        onPendingEdit={pending.register}
+        onOpenOther={openOther}
+        onOpenList={openList}
+      />
+    ) : resting && summary ? (
+      summary()
+    ) : (
+      <TrEmptyState />
+    )
+  const label =
+    currentKind === 'summary' || (!currentKind && resting)
+      ? t('transactionSummary:title')
+      : t('transaction')
+
+  return adaptive ? (
+    <AdaptivePanel
+      active={active}
+      docked={docked}
+      controller={controller}
+      contentClassName="flex min-h-full flex-col"
+      label={label}
+    >
+      {content}
+    </AdaptivePanel>
+  ) : (
+    <DrawerSurface
+      active={active}
+      controller={controller}
+      contentClassName="flex min-h-full flex-col p-0"
+      label={label}
+    >
+      {content}
+    </DrawerSurface>
+  )
 }

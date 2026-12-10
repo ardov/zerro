@@ -1,0 +1,51 @@
+@layer components {
+  /* Base UI clears data-scrolling after scrolling stops; the thumb appears only on hover or scroll. */
+  /* The thumb widens inward on hover; the rest of the track is a hit area. */
+  .kit-scrollbar {
+    display: flex;
+    justify-content: flex-end;
+    width: 10px;
+    margin: calc(4px + var(--kit-scroll-top-inset, 0px)) 4px
+      calc(4px + var(--kit-scroll-bottom-inset, 0px));
+    opacity: 0;
+    transition: opacity 300ms ease;
+
+    &[data-hovering],
+    &[data-scrolling] {
+      opacity: 1;
+      transition-duration: 100ms;
+    }
+  }
+
+  .kit-scrollbar-thumb {
+    width: 4px;
+    border-radius: 2px;
+    background: var(--color-ui-scrollbar);
+    transition: width 100ms ease;
+
+    .kit-scrollbar:hover & {
+      width: 6px;
+      border-radius: 3px;
+    }
+  }
+
+  /* Pad inside the scrollport so the last row clears the cover. Reset the inset for nested areas. */
+  .kit-scroll-viewport {
+    isolation: isolate;
+    scroll-padding-top: var(--kit-scroll-top-inset, 0px);
+    padding-bottom: var(--kit-scroll-bottom-inset, 0px);
+    scroll-padding-bottom: var(--kit-scroll-bottom-inset, 0px);
+
+    & > * {
+      --kit-scroll-bottom-inset: 0px;
+      --kit-scroll-top-inset: 0px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kit-scrollbar,
+    .kit-scrollbar-thumb {
+      transition: none;
+    }
+  }
+}

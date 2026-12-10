@@ -1,5 +1,6 @@
 import type { EndpointPreference } from './endpoints'
 import { endpoints } from './endpoints'
+import { safeLocalStorage } from '../browserStorage'
 // Have to use relative path here because of using in worker
 import { clientId, clientSecret, redirectUri } from '../../config'
 
@@ -10,7 +11,6 @@ type TAccessToken = {
   refresh_token: string
 }
 
-/** Checks if the auth code is in the URL and puts it in localStorage */
 export function processAuthCode() {
   const parsedUrl = new URL(window.location.href)
   const code = parsedUrl.searchParams.get('code')
@@ -27,31 +27,21 @@ export function processAuthCode() {
   }
 }
 
-/**
- * Inits and handles the authorization process
- * @param {string} preference preferred endpoint (.ru or .app)
- * @returns {(string|null)} token
- */
 export async function authorize(preference: EndpointPreference) {
-  /* Open Zenmoney auth window */
   const authUrl =
     endpoints[preference].auth +
     `?client_id=${clientId}` +
     `&redirect_uri=${redirectUri}` +
     `&response_type=code`
-  openPopupWindow(authUrl, '_blank', 480, 640)
+  const popup = openPopupWindow(authUrl, '_blank', 480, 640)
+  if (!popup) {
+    window.alert('Please allow pop-ups for this site and try signing in again.')
+    return null
+  }
 
-  /*
-    - User logs in to Zenmoney
-    - Zenmoney redirects to Zerro with an authorization code in the URL
-    - Zerro puts the code in localStorage (`processAuthCode`)
-  */
-
-  /* Listen to the authorization code from localStorage and return it */
-  const authCode = await waitForAuthCode()
+  const authCode = await waitForAuthCode(popup)
   if (!authCode) return null
 
-  /* Request access token with the received code */
   const tokenUrl = endpoints[preference].token
   const body = JSON.stringify({
     client_id: clientId,
@@ -68,37 +58,54 @@ export async function authorize(preference: EndpointPreference) {
   const token = accessTokenData?.access_token
   if (!token) return null
 
-  /* Store the token and success preference */
-  // tokenStorage.set(token)
-  // zmEndpoints.set(preference)
-
   return token
 }
 
-// HELPERS
-
 const AUTH_CODE_KEY = 'auth-code-data'
+const AUTH_CODE_MESSAGE = 'zerro:auth-code'
 
-/** Puts the authorization code in localStorage */
+/** postMessage also works when the browser blocks localStorage. */
 function setAuthCode(code: string) {
-  window.localStorage.setItem(AUTH_CODE_KEY, code)
+  try {
+    window.opener?.postMessage(
+      { type: AUTH_CODE_MESSAGE, code },
+      window.location.origin
+    )
+  } catch {
+    // Keep the storage channel for popups without an accessible opener.
+  }
+  safeLocalStorage.setItem(AUTH_CODE_KEY, code)
 }
 
-/** Listens to the authorization code from localStorage */
-function waitForAuthCode() {
+/** Accepts messages only from this popup after it returns to our origin. */
+function waitForAuthCode(popup: Window) {
   return new Promise((resolve: (s?: string) => void) => {
+    function finish(code?: string) {
+      window.removeEventListener('storage', storageEventHandler)
+      window.removeEventListener('message', messageEventHandler)
+      window.clearInterval(closedTimer)
+      if (code) safeLocalStorage.removeItem(AUTH_CODE_KEY)
+      resolve(code)
+    }
+    const closedTimer = window.setInterval(() => {
+      if (popup.closed) finish()
+    }, 500)
     function storageEventHandler(e: StorageEvent) {
       if (e.key !== AUTH_CODE_KEY) return
       if (!e.newValue) return
-      window.removeEventListener('storage', storageEventHandler)
-      window.localStorage.removeItem(AUTH_CODE_KEY)
-      resolve(e.newValue)
+      finish(e.newValue)
+    }
+    function messageEventHandler(e: MessageEvent) {
+      if (e.origin !== window.location.origin || e.source !== popup) return
+      if (e.data?.type !== AUTH_CODE_MESSAGE) return
+      if (typeof e.data.code !== 'string' || !e.data.code) return
+      finish(e.data.code)
     }
     window.addEventListener('storage', storageEventHandler)
+    window.addEventListener('message', messageEventHandler)
   })
 }
 
-/** Opens a popup window in the center of the screen */
 function openPopupWindow(url: string, target: string, w: number, h: number) {
   const y = window.outerHeight / 2 + window.screenY - h / 2
   const x = window.outerWidth / 2 + window.screenX - w / 2

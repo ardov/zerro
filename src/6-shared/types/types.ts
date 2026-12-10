@@ -1,21 +1,4 @@
-import { ById } from './ts-utils'
-import {
-  TZmDiff,
-  TZmDeletionObject,
-  TTransaction,
-  TReminder,
-  TReminderMarker,
-  TInstrument,
-  TCountry,
-  TCompany,
-  TUser,
-  TMerchant,
-  TAccount,
-  TTag,
-  TBudget,
-  TInstrumentId,
-  TFxCode,
-} from './data-entities'
+import type { TZmDiff, TInstrumentId, TFxCode } from './data-entities'
 
 type TYear = `${number}${number}${number}${number}`
 type TMonth = `${number}${number}`
@@ -35,10 +18,6 @@ export type TToken = string | null
 export type TFxAmount = Record<TFxCode, number>
 export type TRates = Record<TFxCode, number>
 
-// ---------------------------------------------------------------------
-// Other
-// ---------------------------------------------------------------------
-
 export type TTagMeta = {
   comment?: string
   currency?: TInstrumentId
@@ -46,22 +25,4 @@ export type TTagMeta = {
 
 export type TLocalData = Omit<TZmDiff, 'deletion'>
 
-// prettier-ignore
-export type TDataStore = {
-  serverTimestamp:  TMsTime
-  instrument:       ById<TInstrument>
-  country:          ById<TCountry>
-  company:          ById<TCompany>
-  user:             ById<TUser>
-  merchant:         ById<TMerchant>
-  account:          ById<TAccount>
-  tag:              ById<TTag>
-  budget:           ById<TBudget>
-  reminder:         ById<TReminder>
-  reminderMarker:   ById<TReminderMarker>
-  transaction:      ById<TTransaction>
-}
-
-export type TDataStorePatch = Partial<TDataStore> & {
-  deletion?: TZmDeletionObject[]
-}
+export type { TDataStore } from '@/zerro-core/internal/domain/zenmoney'

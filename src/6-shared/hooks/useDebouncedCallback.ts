@@ -1,33 +1,31 @@
 // From https://github.com/react-hookz/web/blob/master/src/useDebouncedCallback/useDebouncedCallback.ts
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import { DependencyList, useMemo, useRef } from 'react'
+import type { DependencyList } from 'react'
+import { useMemo, useRef } from 'react'
 
 export interface DebouncedFunction<Fn extends (...args: any[]) => any> {
   (this: ThisParameterType<Fn>, ...args: Parameters<Fn>): void
+  flush(): void
 }
 
-/**
- * Makes passed function debounced, otherwise acts like `useCallback`.
- *
- * @param callback Function that will be debounced.
- * @param deps Dependencies list when to update callback.
- * @param delay Debounce delay.
- * @param maxWait The maximum time `callback` is allowed to be delayed before
- * it's invoked. 0 means no max wait.
- */
+/** A debounced callback with separate flush and cancel controls. A maxWait of zero disables the cap. */
 export function useDebouncedCallback<Fn extends (...args: any[]) => any>(
   callback: Fn,
   deps: DependencyList,
   delay: number,
   maxWait = 0
 ): DebouncedFunction<Fn> {
-  const timeout = useRef<ReturnType<typeof setTimeout>>()
-  const waitTimeout = useRef<ReturnType<typeof setTimeout>>()
-  const lastCall = useRef<{
-    args: Parameters<Fn>
-    this: ThisParameterType<Fn>
-  }>()
+  const timeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const waitTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined
+  )
+  const lastCall = useRef<
+    | {
+        args: Parameters<Fn>
+        this: ThisParameterType<Fn>
+      }
+    | undefined
+  >(undefined)
 
   const clear = () => {
     if (timeout.current) {
@@ -44,7 +42,6 @@ export function useDebouncedCallback<Fn extends (...args: any[]) => any>(
   return useMemo(
     () => {
       const execute = () => {
-        // barely possible to test this line
         /* istanbul ignore next */
         if (!lastCall.current) return
 
@@ -56,7 +53,6 @@ export function useDebouncedCallback<Fn extends (...args: any[]) => any>(
         clear()
       }
 
-      // eslint-disable-next-line func-names
       const wrapped = function (this, ...args) {
         if (timeout.current) {
           clearTimeout(timeout.current)
@@ -64,10 +60,8 @@ export function useDebouncedCallback<Fn extends (...args: any[]) => any>(
 
         lastCall.current = { args, this: this }
 
-        // plan regular execution
         timeout.current = setTimeout(execute, delay)
 
-        // plan maxWait execution if required
         if (maxWait > 0 && !waitTimeout.current) {
           waitTimeout.current = setTimeout(execute, maxWait)
         }
@@ -76,11 +70,12 @@ export function useDebouncedCallback<Fn extends (...args: any[]) => any>(
       Object.defineProperties(wrapped, {
         length: { value: callback.length },
         name: { value: `${callback.name || 'anonymous'}__debounced__${delay}` },
+        flush: { value: execute },
       })
 
       return wrapped
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps,@typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [delay, maxWait, ...deps]
   )
 }

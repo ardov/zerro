@@ -1,0 +1,31 @@
+@layer components {
+  /* Base UI reports the panel's live content height, including growth after opening. */
+  .collapse-panel {
+    height: var(--collapsible-panel-height);
+    overflow: hidden;
+    transition:
+      height 300ms cubic-bezier(0.4, 0, 0.2, 1),
+      overflow 0s allow-discrete;
+  }
+
+  /* On opening, stop clipping after the height transition so focus rings can extend past the edge. Clip closing immediately. */
+  .collapse-panel[data-open] {
+    overflow: visible;
+    transition:
+      height 300ms cubic-bezier(0.4, 0, 0.2, 1),
+      overflow 0s 300ms allow-discrete;
+  }
+
+  .collapse-panel[data-starting-style],
+  .collapse-panel[data-ending-style] {
+    height: 0;
+    overflow: hidden;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .collapse-panel,
+    .collapse-panel[data-open] {
+      transition: none;
+    }
+  }
+}

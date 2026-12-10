@@ -1,0 +1,72 @@
+import js from '@eslint/js'
+import reactHooks from 'eslint-plugin-react-hooks'
+import globals from 'globals'
+import tseslint from 'typescript-eslint'
+import storybook from 'eslint-plugin-storybook'
+
+export default tseslint.config(
+  { ignores: ['dist', 'dev-dist', 'node_modules'] },
+  js.configs.recommended,
+  tseslint.configs.recommended,
+  reactHooks.configs.flat.recommended,
+  {
+    languageOptions: {
+      globals: { ...globals.browser, ...globals.node },
+    },
+    rules: {
+      '@typescript-eslint/no-explicit-any': 'off',
+      // Inline import() type annotations remain available to Vitest's importOriginal.
+      '@typescript-eslint/consistent-type-imports': [
+        'error',
+        {
+          prefer: 'type-imports',
+          fixStyle: 'separate-type-imports',
+          disallowTypeAnnotations: false,
+        },
+      ],
+      '@typescript-eslint/ban-ts-comment': 'warn',
+      '@typescript-eslint/no-unused-vars': [
+        'warn',
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+          ignoreRestSiblings: true,
+        },
+      ],
+      '@typescript-eslint/no-empty-object-type': 'warn',
+      'react-hooks/set-state-in-effect': 'warn',
+      'react-hooks/immutability': 'warn',
+      'react-hooks/static-components': 'warn',
+      'react-hooks/refs': 'warn',
+      'react-hooks/purity': 'warn',
+      // Intentional non-breaking spaces in Russian interface text
+      'no-irregular-whitespace': [
+        'error',
+        { skipStrings: true, skipTemplates: true, skipJSXText: true },
+      ],
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      // Use cn so conflicting Tailwind classes are resolved.
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'clsx',
+              message:
+                "Use `cn` from '@/6-shared/ui/shadcn/utils' instead of clsx.",
+            },
+          ],
+        },
+      ],
+      '@typescript-eslint/no-unused-expressions': [
+        'error',
+        { allowShortCircuit: true, allowTernary: true },
+      ],
+    },
+  },
+  {
+    files: ['src/6-shared/ui/shadcn/utils.ts'],
+    rules: { 'no-restricted-imports': 'off' },
+  },
+  storybook.configs['flat/recommended']
+)

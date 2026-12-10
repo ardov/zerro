@@ -1,29 +1,31 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import { useTouchHold } from './useTouchHold'
 
-const waitBeforeContextMenu = 500
 const cooldownAfterContextMenu = 800
-const moveTreshold = 10
 
-// Styles to prevent selection on touch devices
 const style: React.CSSProperties = {
   userSelect: 'none',
   WebkitTouchCallout: 'none',
   WebkitUserSelect: 'none',
 }
 
-/**
- * Hook to handle contextmenu event on all devices including iOS.
- * - Note that onClick event shoul also be handled by this hook.
- * - Note that onContextMenu receives both mouseEvent and touchEvent.
- */
+/** On iOS this emulates a context menu with touch events; use the returned onClick handler too. */
 export function useContextMenu(props: {
   onContextMenu?: (event: React.MouseEvent | React.TouchEvent) => void
   onClick?: (event: React.MouseEvent) => void
-  treshold?: number
+  threshold?: number
 }) {
-  const treshold = props.treshold || waitBeforeContextMenu
+  const lastCalledContext = useRef(0)
+  const hold = useTouchHold(event => {
+    lastCalledContext.current = Date.now()
+    props.onContextMenu?.(event)
+  }, props.threshold || undefined)
   const contextMenuCb = useRef(props.onContextMenu)
   const onClickCb = useRef(props.onClick)
+  useEffect(() => {
+    contextMenuCb.current = props.onContextMenu
+    onClickCb.current = props.onClick
+  })
 
   const propsToPass = useMemo(() => {
     const iOS = isIOS()
@@ -34,68 +36,32 @@ export function useContextMenu(props: {
           event.preventDefault()
           contextMenuCb.current?.(event)
         },
-        onClick: onClickCb.current,
+        onClick: (event: React.MouseEvent) => onClickCb.current?.(event),
         style: touchDevice ? style : undefined,
       }
     }
 
-    let timer: NodeJS.Timeout | undefined
-    let clientX = 0
-    let clientY = 0
-    let lastCalledContext = 0
-
-    const clear = () => {
-      clearTimeout(timer)
-      timer = undefined
-    }
-
-    // Handle touch start
-    const onTouchStart = (event: React.TouchEvent) => {
-      clientX = event.touches[0].clientX
-      clientY = event.touches[0].clientY
-      clear()
-      timer = setTimeout(() => {
-        lastCalledContext = Date.now()
-        contextMenuCb.current?.(event)
-      }, treshold)
-    }
-
-    // Handle touch move
-    const onTouchMove = (event: React.TouchEvent) => {
-      const dx = event.touches[0].clientX - clientX
-      const dy = event.touches[0].clientY - clientY
-      if (dx * dx + dy * dy > moveTreshold * moveTreshold) clear()
-    }
-
-    // Handle touch end
-    const onTouchEnd = () => {
-      clear()
-    }
-
-    // Handle context menu on android or right click
     const onContextMenu = (event: React.MouseEvent) => {
-      clear()
+      hold.cancel()
       event.preventDefault()
-      if (Date.now() - lastCalledContext < cooldownAfterContextMenu) return
+      if (Date.now() - lastCalledContext.current < cooldownAfterContextMenu)
+        return
       contextMenuCb.current?.(event)
     }
 
-    // Handle click
     const onClick = (event: React.MouseEvent) => {
-      const diff = Date.now() - lastCalledContext
+      const diff = Date.now() - lastCalledContext.current
       if (diff < cooldownAfterContextMenu) return
       onClickCb.current?.(event)
     }
 
     return {
-      onTouchStart,
-      onTouchMove,
-      onTouchEnd,
+      ...hold.handlers,
       onContextMenu,
       onClick,
       style,
     }
-  }, [treshold])
+  }, [hold])
 
   return propsToPass
 }

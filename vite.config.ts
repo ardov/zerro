@@ -1,34 +1,54 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import tsconfigPaths from 'vite-tsconfig-paths'
+import tailwindcss from '@tailwindcss/vite'
 import mdx from '@mdx-js/rollup'
 import { VitePWA } from 'vite-plugin-pwa'
+import { pageDocuments } from './tools/pageDocuments'
+import { buildMetadata } from './tools/buildMetadata'
 
-// https://vitejs.dev/config/
 export default defineConfig({
+  appType: 'mpa',
   plugins: [
-    tsconfigPaths(),
     react(),
+    tailwindcss(),
     mdx(),
+    buildMetadata(),
+    pageDocuments(),
     VitePWA({
+      manifest: false,
       registerType: 'autoUpdate',
-      filename: 'service-worker.js',
-      workbox: {
-        // Increase the default 2,097,152 (2MiB) limit
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'service-worker.ts',
+      injectManifest: {
+        rollupFormat: 'iife',
+        globIgnores: ['404.html'],
+        // Install the complete app, including assets on screens not visited yet.
+        globPatterns: [
+          '**/*.{js,wasm,css,html,svg,png,jpg,jpeg,webp,avif,gif,ico,woff,woff2,ttf,otf}',
+          'manifest.json',
+        ],
         maximumFileSizeToCacheInBytes: 3_000_000,
       },
     }),
   ],
+  resolve: {
+    tsconfigPaths: true,
+  },
   build: {
     outDir: 'dist',
+    rolldownOptions: {
+      input: ['index.html', '404.html'],
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: 'bank-icons', test: '/zenmoney-assets/bankIcons.ts' },
+            { name: 'category-icons', test: '/zenmoney-assets/index.ts' },
+          ],
+        },
+      },
+    },
     sourcemap: true,
   },
   envPrefix: 'REACT_APP_',
-  define: {
-    APP_VERSION: JSON.stringify(process.env.npm_package_version),
-  },
-  test: {
-    globals: true,
-    environment: 'happy-dom',
-  },
 })

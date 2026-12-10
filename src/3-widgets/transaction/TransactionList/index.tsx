@@ -1,241 +1,265 @@
-import type { SxProps } from '@mui/system'
 import type {
   ByDate,
   TDateDraft,
   TISODate,
-  TTransaction,
   TTransactionId,
-} from '6-shared/types'
-import type { TrCondition } from '5-entities/transaction'
+} from '@/6-shared/types'
+import { core } from '@/zerro-core/redux'
 
-import React, { useMemo, useState, useCallback, useEffect, FC } from 'react'
+import type { FC } from 'react'
+import { cn } from '@/6-shared/ui/shadcn/utils'
+import { useMemo, useCallback, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Box, Typography, Theme } from '@mui/material'
-import { sendEvent } from '6-shared/helpers/tracking'
-import { useDebounce } from '6-shared/hooks/useDebounce'
-import { accountModel } from '5-entities/account'
-import { trModel } from '5-entities/transaction'
-import { getEventPosition } from '3-widgets/global/shared/helpers'
+import { track } from '@/6-shared/analytics'
+import { useBreakpointDown } from '@/6-shared/hooks/useBreakpointDown'
 
-import { GrouppedList } from './GrouppedList'
+import { getEventAnchor } from '@/3-widgets/global/shared/helpers'
+
+import { GroupedList } from './GroupedList'
+import type { ListTransactions } from './useListTransactions'
 import Filter from './TopBar/Filter'
+import type { SummaryToggle } from './TopBar/SummaryButton'
+import { upsertFilter } from './TopBar/filterModel'
 import Actions from './TopBar/Actions'
 import { Transaction } from './Transaction'
-import { useTrContextMenu } from '3-widgets/global/TrContextMenu'
-import { useAppDispatch } from 'store'
+import { TransactionMenu } from '@/3-widgets/global/TrContextMenu'
+import { useAsk } from '@/6-shared/overlays'
+import { useAppDispatch, useAppSelector } from '@/store'
+import type { CounterpartyClause } from '../relatedTransactionFilters'
 
 export type TTransactionListProps = {
   onTrOpen?: (id: TTransactionId) => void
   opened?: TTransactionId
-  transactions?: TTransaction[]
-  preFilter?: TrCondition
+  list: ListTransactions
   hideFilter?: boolean
-  checkedDate?: Date | null
   initialDate?: TDateDraft
-  sx?: SxProps<Theme>
+  view: TTransactionListView
+  summary?: SummaryToggle
+  className?: string
+}
+
+export type TTransactionListView = {
+  query: core.transactions.TTransactionQuery
+  search: string
+  restoredTopDate: TISODate | null
+  restoredScrollOffset: number | null
+  checked: TTransactionId[]
+  onQueryChange: (query: core.transactions.TTransactionQuery) => void
+  onSearchChange: (search: string) => void
+  onCheckedChange: (checked: TTransactionId[]) => void
+  onScrollChange: (date: TISODate, scrollOffset: number) => void
 }
 
 export const TransactionList: FC<TTransactionListProps> = props => {
   const {
     onTrOpen,
     opened,
-    transactions: transactionObjects,
-    preFilter,
+    list,
     hideFilter = false,
-    checkedDate,
     initialDate,
-    sx,
+    view,
+    summary,
+    className,
   } = props
 
+  const isMobile = useBreakpointDown('md')
   const dispatch = useAppDispatch()
-  const [filter, setFilter] = useState<TrCondition | undefined>(undefined)
-  const setCondition = useCallback(
-    (condition?: TrCondition) =>
-      setFilter(filter => {
-        return { ...filter, ...condition }
-      }),
-    []
+  const {
+    query,
+    search,
+    onQueryChange,
+    onSearchChange,
+    checked: checkedIds,
+    onCheckedChange: setChecked,
+  } = view
+  const onFilterCounterparty = useCallback(
+    (clause: CounterpartyClause) => {
+      if (clause.kind === 'search') onSearchChange(clause.value)
+      else onQueryChange(upsertFilter(query, clause))
+    },
+    [onSearchChange, onQueryChange, query]
   )
-  const handleClearFilter = useCallback(() => {
-    setFilter(undefined)
-  }, [])
 
-  const onFilterByPayee = useCallback(
-    (payee?: string) => setFilter({ search: payee }),
-    []
+  const { transactions: trList, quickFilters, setPreview, previewing } = list
+
+  const allTransactions = useAppSelector(core.transactions.selectAll)
+  // A saved selection can outlive transactions removed while on another page.
+  const checked = useMemo(
+    () => checkedIds.filter(id => allTransactions[id]),
+    [checkedIds, allTransactions]
   )
-
-  const resultFilter = useMemo(() => {
-    if (preFilter) {
-      return filter ? ({ and: [preFilter, filter] } as TrCondition) : preFilter
-    }
-    return filter
-  }, [filter, preFilter])
-
-  const debouncedFilter = useDebounce(resultFilter, 300)
-
-  const transactions = useMemo(
-    () => transactionObjects?.map(tr => tr.id),
-    [transactionObjects]
+  const selectionAnchor = useRef<TTransactionId | null>(null)
+  useEffect(() => {
+    if (
+      selectionAnchor.current !== null &&
+      !trList.some(tr => tr.id === selectionAnchor.current)
+    )
+      selectionAnchor.current = null
+  }, [trList])
+  const uncheckAll = useCallback(() => {
+    selectionAnchor.current = null
+    setChecked([])
+  }, [setChecked])
+  const checkAll = useCallback(() => {
+    selectionAnchor.current = null
+    setChecked(trList.map(tr => tr.id))
+  }, [trList, setChecked])
+  const toggleTransaction = useCallback(
+    (id: TTransactionId, extendRange = false) => {
+      const anchorIndex = extendRange
+        ? trList.findIndex(tr => tr.id === selectionAnchor.current)
+        : -1
+      const targetIndex = extendRange
+        ? trList.findIndex(tr => tr.id === id)
+        : -1
+      selectionAnchor.current = id
+      if (anchorIndex >= 0 && targetIndex >= 0) {
+        const range = trList.slice(
+          Math.min(anchorIndex, targetIndex),
+          Math.max(anchorIndex, targetIndex) + 1
+        )
+        const rangeIds = new Set(range.map(tr => tr.id))
+        setChecked(
+          checked.includes(id)
+            ? checked.filter(id => !rangeIds.has(id))
+            : [...new Set([...checked, ...rangeIds])]
+        )
+      } else {
+        setChecked(
+          checked.includes(id)
+            ? checked.filter(checked => id !== checked)
+            : [...checked, id]
+        )
+      }
+    },
+    [checked, setChecked, trList]
   )
-  const trList = useFilteredTransactions(transactions, debouncedFilter)
-
-  const debtId = accountModel.useDebtAccountId()
-
-  const [checked, setChecked] = useState<TTransactionId[]>([])
-  const uncheckAll = useCallback(() => setChecked([]), [])
-  const checkAll = useCallback(
-    () => setChecked(trList.map(tr => tr.id)),
-    [trList]
-  )
-  const toggleTransaction = useCallback((id: TTransactionId) => {
-    setChecked(current => {
-      return current.includes(id)
-        ? current.filter(checked => id !== checked)
-        : [...current, id]
-    })
-  }, [])
   const onSelectSimilar = useCallback(
     (date: Date | number) => {
-      sendEvent('Transaction: select similar')
       const ids = trList.filter(tr => tr.changed === +date).map(tr => tr.id)
+      selectionAnchor.current = null
       setChecked(ids)
+      track('similar_transactions_selected', {})
     },
-    [trList]
+    [trList, setChecked]
   )
   const onMarkOlderViewed = useCallback(
     (id: TTransactionId) => {
-      sendEvent('Transaction: mark older viewed')
       const index = trList.findIndex(tr => tr.id === id)
       if (index === -1) return
       const ids = trList
         .slice(index)
-        .filter(tr => !trModel.isViewed(tr))
+        .filter(tr => !core.transactions.isViewed(tr))
         .map(tr => tr.id)
-      dispatch(trModel.markViewed(ids, true))
+      dispatch(core.transactions.setViewed(ids, true))
+      track('transactions_older_marked_viewed', {})
     },
     [dispatch, trList]
   )
 
-  const openContextMenu = useTrContextMenu()
+  const ask = useAsk()
 
-  useEffect(() => {
-    if (checkedDate) onSelectSimilar(checkedDate)
-  }, [onSelectSimilar, checkedDate])
-
+  // Group IDs by list data alone; render heavy rows only when the virtualizer mounts them.
   const groups = useMemo(() => {
-    let groups: ByDate<{ date: TISODate; transactions: JSX.Element[] }> = {}
+    const byDate: ByDate<{ date: TISODate; ids: TTransactionId[] }> = {}
     trList.forEach(tr => {
-      let Component = (
-        <Transaction
-          key={tr.id}
-          id={tr.id}
-          isOpened={tr.id === opened}
-          isChecked={checked.includes(tr.id)}
-          isInSelectionMode={!!checked.length}
-          onOpen={onTrOpen}
-          onToggle={toggleTransaction}
-          onPayeeClick={onFilterByPayee}
-          onContextMenu={(e, id) =>
-            openContextMenu(
-              { id, onSelectSimilar, onMarkOlderViewed },
-              getEventPosition(e)
-            )
-          }
-        />
-      )
-      groups[tr.date] ??= { date: tr.date, transactions: [] }
-      groups[tr.date].transactions.push(Component)
+      byDate[tr.date] ??= { date: tr.date, ids: [] }
+      byDate[tr.date].ids.push(tr.id)
     })
-    return Object.values(groups)
-  }, [
-    trList,
-    debtId,
-    opened,
-    checked,
-    onTrOpen,
-    toggleTransaction,
-    onFilterByPayee,
-    openContextMenu,
-    onSelectSimilar,
-    onMarkOlderViewed,
-  ])
+    return Object.values(byDate)
+  }, [trList])
+
+  const onContextMenu = useCallback(
+    (e: React.MouseEvent | React.TouchEvent, id: TTransactionId) =>
+      ask(
+        <TransactionMenu
+          id={id}
+          anchor={getEventAnchor(e)}
+          onFilterCounterparty={hideFilter ? undefined : onFilterCounterparty}
+          onSelectSimilar={onSelectSimilar}
+          onMarkOlderViewed={() => onMarkOlderViewed(id)}
+        />
+      ),
+    [ask, onSelectSimilar, onMarkOlderViewed, hideFilter, onFilterCounterparty]
+  )
+
+  const checkedSet = useMemo(() => new Set(checked), [checked])
+  const isInSelectionMode = checked.length > 0
+
+  const renderTransaction = useCallback(
+    (id: TTransactionId) => (
+      <Transaction
+        key={id}
+        id={id}
+        isOpened={id === opened}
+        isChecked={checkedSet.has(id)}
+        isInSelectionMode={isInSelectionMode}
+        onOpen={onTrOpen}
+        onToggle={toggleTransaction}
+        onContextMenu={onContextMenu}
+        onFilterCounterparty={
+          hideFilter || isMobile ? undefined : onFilterCounterparty
+        }
+      />
+    ),
+    [
+      opened,
+      checkedSet,
+      isInSelectionMode,
+      onTrOpen,
+      toggleTransaction,
+      onContextMenu,
+      hideFilter,
+      isMobile,
+      onFilterCounterparty,
+    ]
+  )
+
+  const scrollKey = useMemo(() => ({ query, search }), [query, search])
+  const header = !hideFilter ? (
+    <div className="transaction-list-width w-full px-2 pt-2">
+      <Filter
+        quickFilters={quickFilters}
+        onPreviewChange={setPreview}
+        query={query}
+        onQueryChange={onQueryChange}
+        search={search}
+        onSearchChange={onSearchChange}
+        summary={summary}
+      />
+    </div>
+  ) : undefined
 
   return (
-    <>
-      <Box
-        sx={[
-          {
-            display: 'flex',
-            flexDirection: 'column',
-            px: 1,
-            pt: 1,
-            position: 'relative',
-          },
-          ...(Array.isArray(sx) ? sx : [sx]),
-        ]}
-      >
-        {!hideFilter && (
-          <Box
-            sx={{
-              position: 'relative',
-              zIndex: 10,
-              maxWidth: 560,
-              width: '100%',
-              mx: 'auto',
-            }}
-          >
-            <Filter
-              conditions={filter}
-              setCondition={setCondition}
-              clearFilter={handleClearFilter}
-            />
-          </Box>
-        )}
-
-        <Actions
-          visible={Boolean(checked?.length)}
-          checkedIds={checked}
-          onUncheckAll={uncheckAll}
-          onCheckAll={checkAll}
+    <div className={cn('relative flex min-h-0 flex-col', className)}>
+      <Actions
+        visible={Boolean(checked.length)}
+        checkedIds={checked}
+        onUncheckAll={uncheckAll}
+        onCheckAll={checkAll}
+      />
+      <div className="min-h-0 flex-1">
+        <GroupedList
+          groups={groups}
+          renderTransaction={renderTransaction}
+          initialDate={initialDate}
+          restoredTopDate={view.restoredTopDate}
+          restoredScrollOffset={view.restoredScrollOffset}
+          scrollKey={previewing ? null : scrollKey}
+          onScrollChange={view.onScrollChange}
+          header={header}
+          emptyState={<EmptyState />}
         />
-
-        <Box sx={{ flex: '1 1 auto' }}>
-          {groups.length ? (
-            <GrouppedList {...{ groups, initialDate }} />
-          ) : (
-            <EmptyState />
-          )}
-        </Box>
-      </Box>
-    </>
+      </div>
+    </div>
   )
-}
-
-function useFilteredTransactions(
-  trIds?: TTransactionId[],
-  conditions?: TrCondition
-) {
-  const transactionsById = trModel.useTransactions()
-  const allTransactionIds = trModel.useSortedTransactionIds()
-  const groups = useMemo(() => {
-    const checker = trModel.checkRaw(conditions)
-    const list = trIds || allTransactionIds
-    return list
-      .map(id => transactionsById[id])
-      .filter(checker)
-      .sort(trModel.compareTrDates)
-  }, [trIds, allTransactionIds, conditions, transactionsById])
-  return groups
 }
 
 const EmptyState = () => {
   const { t } = useTranslation('transactions')
   return (
-    <Box sx={{ p: 5 }}>
-      <Typography variant="body1" align="center" sx={{ marginBottom: '16px' }}>
-        {t('emptyState')}
-      </Typography>
-    </Box>
+    <div className="p-10">
+      <p className="mt-0 mb-4 text-center text-body">{t('emptyState')}</p>
+    </div>
   )
 }
