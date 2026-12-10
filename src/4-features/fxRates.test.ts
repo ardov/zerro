@@ -66,6 +66,28 @@ describe('FX rate loading', () => {
     })
   })
 
+  it('loads ECB rates when every main mirror fails', async () => {
+    const store = makeRatesStore({
+      1: makeInstrument({ id: 1, shortTitle: 'USD' }),
+      2: makeInstrument({ id: 2, shortTitle: 'EUR' }),
+      3: makeInstrument({ id: 3, shortTitle: 'RUB' }),
+    })
+    const fetch = vi.fn(async (url: string) =>
+      url.startsWith('https://allratestoday.com/')
+        ? Response.json({ base: 'USD', rates: { EUR: 0.8 } })
+        : new Response('Not found', { status: 404 })
+    )
+    vi.stubGlobal('fetch', fetch)
+
+    await store.dispatch(loadFxRates('2026-06'))
+
+    expect(fetch).toHaveBeenLastCalledWith(
+      'https://allratestoday.com/api/compat/frankfurter/2026-06-28?base=USD'
+    )
+    const { rates } = core.fxRates.selectGetter(store.getState())('2026-06')
+    expect(rates).toMatchObject({ USD: 1, EUR: 1.25 })
+  })
+
   it('freezes current rates without a network request', async () => {
     const store = makeRatesStore({
       1: makeInstrument({ id: 1, shortTitle: 'USD', rate: 1 }),
