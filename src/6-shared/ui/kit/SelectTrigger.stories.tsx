@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Popover } from '@base-ui/react/popover'
 import { EmoneyAccountIcon, AddIcon } from '@/6-shared/ui/Icons'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { SelectTrigger } from './SelectTrigger'
 import { Input } from './Input'
 import { Button } from './Button'
@@ -199,7 +199,7 @@ export const Interaction: Story = {
       body.getByRole('button', { name: 'Use everyday account' })
     )
     await expect(trigger).toHaveTextContent('Everyday account')
-    await expect(trigger).toHaveFocus()
+    await waitFor(() => expect(trigger).toHaveFocus())
     await userEvent.tab()
     await expect(
       canvas.getByRole('button', { name: 'Clear selection' })
@@ -219,13 +219,12 @@ export const Interaction: Story = {
     await expect(
       canvas.getAllByRole('button', { name: 'Clear selection' })
     ).toHaveLength(1)
-    await userEvent.click(canvas.getByRole('button', { name: 'Add filter' }))
+    const addFilter = canvas.getByRole('button', { name: 'Add filter' })
+    await userEvent.click(addFilter)
     await expect(
       await body.findByText('A custom trigger uses the same panel.')
     ).toBeVisible()
     await userEvent.keyboard('{Escape}')
-    await expect(
-      canvas.getByRole('button', { name: 'Add filter' })
-    ).toHaveFocus()
+    await waitFor(() => expect(addFilter).toHaveFocus())
   },
 }

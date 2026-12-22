@@ -14,7 +14,11 @@ export type AccountMenuProps = {
 }
 
 export const AccountMenu: FC<AccountMenuProps> = ({ id, anchor }) => {
-  const { t } = useTranslation('accountContextMenu')
+  const { t } = useTranslation([
+    'accountContextMenu',
+    'entitySettings',
+    'common',
+  ])
   const { controller } = useAsked<void>()
   const edit = useEditAccount()
   const changeBudget = useChangeAccountBudget()

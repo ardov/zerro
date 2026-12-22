@@ -54,7 +54,7 @@ export function TransactionSummary(props: TransactionSummaryProps) {
   const choices = props.choices ?? ownChoices
   const choose = (choice: TSummaryChoices) =>
     (props.onChoicesChange ?? setOwnChoices)({ ...choices, ...choice })
-  const { t, i18n } = useTranslation('transactionSummary')
+  const { t, i18n } = useTranslation(['transactionSummary', 'common'])
   const { transactions: listed, quickFilters, setPreview } = list
   const all = useAppSelector(core.transactions.selectAll)
   const selected = useMemo(
@@ -132,7 +132,7 @@ export function TransactionSummary(props: TransactionSummaryProps) {
             <p className="m-0 text-body-sm text-ui-secondary">
               {getDateFilterLabel(
                 { kind: 'date', ...summary.range },
-                t,
+                i18n.getFixedT(null, 'filterDrawer'),
                 i18n.language
               )}
             </p>

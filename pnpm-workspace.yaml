@@ -3,3 +3,6 @@ allowBuilds:
   '@parcel/watcher': false
   esbuild: true
 minimumReleaseAge: 4320
+overrides:
+  # Workbox 7.4.1 still requests glob 11, which pulls in vulnerable minimatch 10.
+  'workbox-build@7.4.1>glob': ^14.0.0

@@ -154,9 +154,9 @@ export const MonthSelection: Story = {
     })
     await userEvent.click(yearTrigger)
     const years = await body.findByRole('listbox', { name: 'Select year' })
-    await expect(
-      within(years).getByRole('option', { name: '2026' })
-    ).toHaveAttribute('aria-selected', 'true')
+    const currentYear = within(years).getByRole('option', { name: '2026' })
+    await expect(currentYear).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => expect(currentYear).toHaveFocus())
     await userEvent.keyboard('{ArrowDown}{Enter}')
     await settled(canvasElement, 'March 2027')
     await waitFor(() => expect(yearTrigger).toHaveFocus())

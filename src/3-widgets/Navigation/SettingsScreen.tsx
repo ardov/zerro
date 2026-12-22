@@ -66,7 +66,7 @@ export function SettingsScreen() {
 
 function SettingsContent(props: { onClose: () => void }) {
   const { onClose } = props
-  const { t } = useTranslation('settings')
+  const { t } = useTranslation(['settings', 'history', 'token'])
   const dispatch = useAppDispatch()
   const reload = useReloadData()
   const openHistory = historyPanelScreen.useOpen()
@@ -282,7 +282,7 @@ function SettingsAction(props: {
 }
 
 function StartPageSetting() {
-  const { t } = useTranslation('settings')
+  const { t } = useTranslation(['settings', 'navigation'])
   const [page, setPage] = useState(getStartPage)
   const value = t(page === '/budget' ? 'budgets' : 'navigation:transactions')
   return (

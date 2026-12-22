@@ -11,7 +11,7 @@ export function useAccountOptions(
   options: Pick<AccountChoicesOptions, 'selectedIds' | 'excludeIds'>,
   label: string
 ) {
-  const { t } = useTranslation()
+  const { t } = useTranslation(['common', 'accounts'])
   const populated = core.accounts.usePopulated()
   const { accounts, items, byId } = useMemo(() => {
     const accounts = Object.values(populated).map(account => ({

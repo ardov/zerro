@@ -23,7 +23,7 @@ zenmoney.processAuthCode()
 
 export default function Auth() {
   const dispatch = useAppDispatch()
-  const { t, i18n } = useTranslation()
+  const { t, i18n } = useTranslation(['common', 'settings'])
   const aboutPath = useAboutPath()
   const theme = useColorScheme()
   const russian = (i18n.resolvedLanguage || i18n.language).startsWith('ru')

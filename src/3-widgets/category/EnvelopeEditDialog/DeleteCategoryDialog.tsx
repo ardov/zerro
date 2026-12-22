@@ -41,7 +41,7 @@ function RemovalForm({
   open: boolean
   close: () => void
 }) {
-  const { t } = useTranslation('entitySettings')
+  const { t } = useTranslation(['entitySettings', 'confirmDefaults'])
   const tags = core.tags.usePopulated()
   const transactions = useAppSelector(core.transactions.selectAll)
   const count = useMemo(

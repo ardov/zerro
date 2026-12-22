@@ -190,6 +190,9 @@ export const ContextDesktop: Story = {
     const items = within(menu)
       .getAllByRole('menuitem')
       .filter(item => item.getAttribute('aria-disabled') !== 'true')
+    await waitFor(() =>
+      expect(menu.contains(document.activeElement)).toBe(true)
+    )
     await userEvent.keyboard('{End}{ArrowDown}')
     await expect(items.at(-1)).toHaveFocus()
     await userEvent.keyboard('{Home}{ArrowUp}')

@@ -1,4 +1,4 @@
-import type { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { deepEqual } from '@/6-shared/helpers/deepEqual'
 import { searchQueries } from '@/zerro-core/search'
 import {
@@ -58,7 +58,7 @@ function rankName(name: string, queries: readonly string[]): number {
 export function buildFilterSuggestions(
   input: string,
   values: readonly SuggestionValue[],
-  t: ReturnType<typeof useTranslation>['t'],
+  t: TFunction<'filterDrawer'>,
   language: string
 ): FilterSuggestion[] {
   const text = input.trim()

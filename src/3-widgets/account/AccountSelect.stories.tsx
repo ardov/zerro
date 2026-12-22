@@ -131,7 +131,9 @@ export const Single: Story = {
       await waitFor(() =>
         expect(body.queryByRole('listbox')).not.toBeInTheDocument()
       )
+      await waitFor(() => expect(trigger).toHaveFocus())
       await userEvent.click(trigger)
+      await body.findByRole('listbox')
       await expect(
         body.queryByRole('option', { name: /^Old bank/ })
       ).not.toBeInTheDocument()
@@ -143,9 +145,10 @@ export const Single: Story = {
       await expect(body.getByRole('group', { name: 'Archived' })).toBeVisible()
       await userEvent.click(body.getByRole('option', { name: /^Old bank/ }))
       await expect(canvas.getByLabelText('Selection')).toHaveTextContent('old')
+      await waitFor(() => expect(trigger).toHaveFocus())
       await userEvent.click(trigger)
       await expect(
-        body.getByRole('option', { name: /^Old bank/ })
+        await body.findByRole('option', { name: /^Old bank/ })
       ).toHaveAttribute('aria-selected', 'true')
     })
   },

@@ -126,9 +126,7 @@ export const MonthInfo: FC<HTMLAttributes<HTMLDivElement>> = ({
 }
 
 function GoalAction(props: { month: TISOMonth }) {
-  const { t } = useTranslation('budgets', {
-    keyPrefix: 'actions.completeAllGoals',
-  })
+  const { t } = useTranslation(['budgets', 'goals'])
   const { month } = props
   const { progress, goalsCount } = useAppSelector(core.goals.selectTotals)[
     month
@@ -141,7 +139,7 @@ function GoalAction(props: { month: TISOMonth }) {
     track('budget_automation_applied', { automation: 'fill_goals' })
     toast.add({
       type: 'success',
-      title: t('goals:completeAll.done', { keyPrefix: '' }),
+      title: t('goals:completeAll.done'),
     })
   }
 
@@ -154,7 +152,7 @@ function GoalAction(props: { month: TISOMonth }) {
       className="h-auto min-h-10 w-full whitespace-normal py-2"
       onClick={completeAll}
     >
-      {t('trigger')}
+      {t('actions.completeAllGoals.trigger')}
     </Button>
   )
 }

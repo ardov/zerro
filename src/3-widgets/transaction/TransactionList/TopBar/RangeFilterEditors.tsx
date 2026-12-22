@@ -15,7 +15,7 @@ export function AmountFilterEditor(props: {
   onChange: (clause: Clause) => void
 }) {
   const { clause, onChange } = props
-  const { t } = useTranslation('filterDrawer')
+  const { t } = useTranslation(['filterDrawer', 'common'])
   const accounts = core.accounts.usePopulated()
   const currencies = [
     ...new Set(

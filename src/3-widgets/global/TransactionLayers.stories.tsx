@@ -282,7 +282,9 @@ export const EnvelopePeriod: Story = {
       reopened.getByRole('button', { name: /^Remove Oct( 2026)?$/ })
     )
     await reopened.findByText('Dinner groceries')
-    expect(reopened.getByText('Lunch groceries')).toBeVisible()
+    await waitFor(() =>
+      expect(reopened.getByText('Lunch groceries')).toBeVisible()
+    )
     expect(reopened.queryByText('Lunch elsewhere')).toBeNull()
   },
 }

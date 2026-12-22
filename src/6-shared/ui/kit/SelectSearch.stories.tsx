@@ -143,7 +143,7 @@ export const Interaction: Story = {
     })
     await userEvent.click(trigger)
     const search = await body.findByRole('combobox', { name: 'Search Account' })
-    await expect(search).toHaveFocus()
+    await waitFor(() => expect(search).toHaveFocus())
     await expect(body.getAllByRole('option')).toHaveLength(2)
     await userEvent.type(search, 'Travel cash')
     await expect(

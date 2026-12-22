@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { ActivityStats } from './ActivityStats'
 
 const meta = {
@@ -51,9 +51,11 @@ export const TransferList: Story = {
         name: 'Transactions',
       })
     )
-    await expect(
-      list.getByRole('button', { name: 'Transfers ↔ N26 EUR' })
-    ).toBeVisible()
+    await waitFor(() =>
+      expect(
+        list.getByRole('button', { name: 'Transfers ↔ N26 EUR' })
+      ).toBeVisible()
+    )
     await expect(
       list.getByRole('button', { name: /^Mar( 2026)?$/ })
     ).toBeVisible()

@@ -25,7 +25,7 @@ import { TaxesChart } from './Chart'
 import { getTaxes } from './getTaxesByIncome'
 
 export function NotFunCard(props: TCardProps) {
-  const { t: uiT } = useTranslation('common')
+  const { t: uiT } = useTranslation(['common', 'navigation'])
   const [onlyRUB, toggleRUB] = useToggle(false)
   const { income, outcome } = useIncomeOutcome(onlyRUB, props.year)
   const [checkedIncome, setCheckedIncome] = useState(income.map(t => t.id))

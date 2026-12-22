@@ -33,7 +33,7 @@ export const TransactionMenu: FC<TransactionMenuProps> = props => {
     onMarkOlderViewed,
     onFilterCounterparty,
   } = props
-  const { t } = useTranslation('transactionContextMenu')
+  const { t } = useTranslation(['transactionContextMenu', 'common'])
   const { controller } = useAsked<void>()
   const ask = useAsk()
   const dispatch = useAppDispatch()

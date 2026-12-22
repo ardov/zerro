@@ -136,10 +136,11 @@ export const Plain: Story = {
     ).toHaveFocus()
     await userEvent.click(trigger)
     await body.findByRole('listbox')
-    if (args.search)
-      await expect(
-        body.getByRole('combobox', { name: 'Search Choice' })
-      ).toHaveValue('')
+    if (args.search) {
+      const search = body.getByRole('combobox', { name: 'Search Choice' })
+      await waitFor(() => expect(search).toHaveFocus())
+      await expect(search).toHaveValue('')
+    }
     await userEvent.keyboard('{Escape}')
     await waitFor(() =>
       expect(body.queryByRole('listbox')).not.toBeInTheDocument()

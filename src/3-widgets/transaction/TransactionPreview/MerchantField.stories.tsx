@@ -127,6 +127,7 @@ export const SearchAndCreate: Story = {
     await waitFor(() => expect(trigger).toHaveFocus())
     await userEvent.click(trigger)
     input = await body.findByRole('combobox', { name: 'Find or create' })
+    await userEvent.click(input)
     fireEvent.click(canvas.getByTestId('history-back'))
     await waitFor(() => expect(input).not.toBeInTheDocument())
     await expect(canvas.getByTestId('chosen')).toHaveTextContent(
@@ -209,9 +210,11 @@ export const LegacySearch: Story = {
     await userEvent.keyboard('{Escape}')
     await waitFor(() => expect(input).not.toBeInTheDocument())
     await userEvent.click(trigger)
-    await expect(
-      await body.findByRole('combobox', { name: 'Find or create' })
-    ).toHaveValue('Temporary place')
+    const reopened = await body.findByRole('combobox', {
+      name: 'Find or create',
+    })
+    await waitFor(() => expect(reopened).toHaveFocus())
+    await expect(reopened).toHaveValue('Temporary place')
     await userEvent.keyboard('{Enter}')
     await expect(args.onChange).toHaveBeenCalledWith({
       title: 'Temporary place',

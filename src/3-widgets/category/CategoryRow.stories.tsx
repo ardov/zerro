@@ -390,9 +390,10 @@ export const FilterCategoryGroup: Story = {
     })
     await step('Reopen and see the saved selection', async () => {
       await userEvent.keyboard('{Escape}')
-      await userEvent.click(
-        await canvas.findByRole('combobox', { name: /Trip/ })
-      )
+      const trigger = await canvas.findByRole('combobox', { name: /Trip/ })
+      await waitFor(() => expect(trigger).toHaveFocus())
+      await userEvent.click(trigger)
+      await body.findByRole('listbox')
       await expectGroupAction('Deselect')
       await expect(body.getByRole('option', { name: 'Cafe' })).toHaveAttribute(
         'aria-selected',

@@ -436,7 +436,8 @@ export function makeStoryStore(scenario: StoryScenario = 'demo') {
 
   return configureStore({
     reducer: rootReducer,
-    preloadedState,
+    // Each story starts in the fixture currency, independent of previous selections.
+    preloadedState: { ...preloadedState, displayCurrency: null },
     middleware: getDefaultMiddleware =>
       getDefaultMiddleware({
         immutableCheck: false,
