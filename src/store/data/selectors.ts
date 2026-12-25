@@ -26,7 +26,9 @@ export const getPersistenceWarning = (state: RootState) =>
 
 /** Recovery blocks local durable writes. Sync and persistence allow only the exchange that resolves the active recovery state. */
 export const getReplicaWriteBlocked = (state: RootState) =>
-  state.data.journalRecoveryRequired || state.data.outboxRecoveryReason !== null
+  !!state.data.checkingReceipt ||
+  state.data.journalRecoveryRequired ||
+  state.data.outboxRecoveryReason !== null
 
 export const getPendingSyncDiff = createSelector(
   [getBase, getOutbox],

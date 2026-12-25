@@ -22,10 +22,18 @@ export {
   type TCommandVerb,
 } from './internal/operations/materialization'
 
+export {
+  collectDictionaryGaps,
+  resolveDictionaries,
+  type TDictionaryGap,
+} from './internal/operations/replication/dictionaries'
+
 export { applyPatch } from './internal/domain/zenmoney/model/applyPatch'
 
 export {
   eachReferenceIssue,
+  dictionaryOrder,
+  isDictionary,
   dataValueType,
   referencesFrom,
   reportableRecoveryReason,
@@ -35,6 +43,8 @@ export {
   isAbsentRow,
   isRowWritable,
   clearAbsentReferences,
+  type TDictionary,
+  type TDictionaryReference,
   type TReferenceIssue,
   type TRowPresence,
 } from './internal/domain/zenmoney/model/entityGraph'
@@ -46,6 +56,8 @@ export {
 } from './internal/domain/zenmoney/model/validateStore'
 
 export {
+  isCursorOnly,
+  acceptCanonicalBase,
   acceptCanonicalPatch,
   type TAcceptedCanonicalPatch,
 } from './internal/operations/replication/canonical'

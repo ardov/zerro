@@ -13,6 +13,7 @@ export type TCheckpointEntry = {
   kind: 'checkpoint'
   serverTimestamp: number
   byteSize: number
+  pendingDictionaries?: boolean
   reason: TCheckpointReason
   snapshot: TDataStore
 }
@@ -23,6 +24,7 @@ export type TTransitionEntry = {
   kind: 'transition'
   serverTimestamp: number
   byteSize: number
+  pendingDictionaries?: boolean
   pushed: boolean
   transition: TCompactCanonicalTransition
 }
@@ -35,7 +37,8 @@ export function createCheckpointEntry(
   rootUserId: number,
   sequence: number,
   reason: TCheckpointReason,
-  snapshot: TDataStore
+  snapshot: TDataStore,
+  pendingDictionaries = false
 ): TCheckpointEntry {
   return {
     rootUserId,
@@ -45,6 +48,7 @@ export function createCheckpointEntry(
     byteSize: estimateSnapshotBytes(snapshot),
     reason,
     snapshot,
+    ...(pendingDictionaries && { pendingDictionaries }),
   }
 }
 
@@ -53,7 +57,8 @@ export function createTransitionEntry(
   sequence: number,
   before: TDataStore,
   after: TDataStore,
-  pushed: boolean
+  pushed: boolean,
+  pendingDictionaries = false
 ): TTransitionEntry | undefined {
   const transition = compactCanonicalTransition(before, after)
   const hasStateChange = Boolean(transition?.upsert || transition?.deletion)
@@ -66,6 +71,7 @@ export function createTransitionEntry(
     serverTimestamp: after.serverTimestamp,
     pushed,
     transition: transition ?? {},
+    ...(pendingDictionaries && { pendingDictionaries }),
   }
   return { ...entry, byteSize: jsonBytes(entry) }
 }
@@ -101,7 +107,8 @@ export function compactJournalEntries(
     last.rootUserId,
     last.sequence,
     'retention',
-    replayJournalEntries(entries)
+    replayJournalEntries(entries),
+    last.pendingDictionaries
   )
 }
 

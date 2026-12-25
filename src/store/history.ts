@@ -7,6 +7,7 @@ import {
 import type { AppThunk } from '@/store'
 import type { RootState } from './rootReducer'
 import {
+  resetData,
   appendClientCommand,
   applyServerPatch,
   editClientCommand,
@@ -139,6 +140,7 @@ const { reducer, actions } = createSlice({
     },
   },
   extraReducers: builder => {
+    builder.addCase(resetData, () => initialState)
     builder.addCase(applyServerPatch, state => {
       state.entries = []
       state.nextBeforeSequence = undefined
@@ -170,10 +172,10 @@ export const { returnToCurrent, exitHistoryBrowsing, toggleHistoryRun } =
 
 export const selectHistoryPoint =
   (point: THistoryPointRef): AppThunk<Promise<void>> =>
-  async dispatch => {
+  async (dispatch, getState) => {
     dispatch(setHistoryPoint(point))
     if (point.kind !== 'journal') return
-    await loadJournalPoint(dispatch, point.sequence)
+    await loadJournalPoint(dispatch, getState, point.sequence)
   }
 
 /** Revalidates the active journal selection after a canonical write and its
@@ -182,7 +184,7 @@ export const refreshSelectedHistoryPoint =
   (): AppThunk<Promise<void>> => async (dispatch, getState) => {
     const point = getState().history.selection.point
     if (point?.kind !== 'journal') return
-    await loadJournalPoint(dispatch, point.sequence)
+    await loadJournalPoint(dispatch, getState, point.sequence)
   }
 
 async function loadJournalPoint(
@@ -191,13 +193,17 @@ async function loadJournalPoint(
       | ReturnType<typeof historicalStateLoaded>
       | ReturnType<typeof historicalStateMissing>
   ) => unknown,
+  getState: () => RootState,
   sequence: number
 ): Promise<void> {
+  const selection = getState().history.selection
   await waitForPersistedReplica()
   try {
     const snapshot = await replicaStorage.loadHistoricalState(sequence)
+    if (getState().history.selection !== selection) return
     dispatch(historicalStateLoaded({ sequence, snapshot }))
   } catch (error) {
+    if (getState().history.selection !== selection) return
     console.warn('Failed to load historical state', error)
     dispatch(historicalStateMissing(sequence))
   }
@@ -209,6 +215,7 @@ export const loadHistoryPage =
     const history = getState().history
     if (history.pageStatus === 'loading') return
     dispatch(historyPageLoading())
+    const entries = getState().history.entries
     try {
       // Wait for the queued commit; clearing this page causes the UI to immediately reload it.
       await waitForPersistedReplica()
@@ -218,6 +225,11 @@ export const loadHistoryPage =
           ? {}
           : { beforeSequence: history.nextBeforeSequence }),
       })
+      if (
+        getState().history.entries !== entries ||
+        getState().history.pageStatus !== 'loading'
+      )
+        return
       dispatch(
         historyPageLoaded({
           entries: page.entries.map(toStoredHistoryEntry),
@@ -226,6 +238,11 @@ export const loadHistoryPage =
         })
       )
     } catch (error) {
+      if (
+        getState().history.entries !== entries ||
+        getState().history.pageStatus !== 'loading'
+      )
+        return
       console.warn('Failed to load replica history', error)
       dispatch(historyPageFailed())
     }

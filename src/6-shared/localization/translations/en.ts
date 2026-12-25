@@ -631,6 +631,11 @@ export const en: typeof ru = {
     invalidCurrentStateDescription:
       'Your local data is inconsistent. Reloading data will discard unsynchronized changes and local history, then download the canonical state again.',
     invalidCurrentStateConfirm: 'Reload data',
+    dictionaryWarning: {
+      country:
+        'Zenmoney did not return the country for some banks. You can keep working.',
+      tag: 'Some budget categories are unavailable in Zenmoney. You can keep working.',
+    },
     journalRecoveryTitle: 'Local data needs recovery',
     journalRecoveryDescription:
       'Reload your data from Zenmoney. Unsynced changes will stay in the queue.',

@@ -30,16 +30,19 @@ describe('ReplicaStorage', () => {
     })
   })
 
-  it('rejects a stored base with a missing account instrument', async () => {
+  it('defers a missing account instrument until startup can repair the snapshot', async () => {
     const dbName = uniqueDatabaseName()
     const storage = createReplicaStorage(dbName)
     const snapshot = validSnapshot(100, 'Cash')
     snapshot.account.cash.instrument = 999
     await seedReplica(storage, snapshot)
 
-    await expect(createReplicaStorage(dbName).loadCurrent()).rejects.toThrow(
-      /instrument.*references a missing entity/
-    )
+    await expect(
+      createReplicaStorage(dbName).loadCurrent()
+    ).resolves.toMatchObject({
+      base: snapshot,
+      dictionaries: { headSequence: 1, outbox: [] },
+    })
   })
 
   it('opens a saved expense with an unknown original currency and syncs a comment edit', async () => {
@@ -194,6 +197,52 @@ describe('ReplicaStorage', () => {
     )
   })
 
+  it('keeps unresolved receipts private through retention and replays the following repair', async () => {
+    const storage = createReplicaStorage(uniqueDatabaseName(), {
+      maxBytes: 1,
+      compactionBatchSize: 2,
+    })
+    const before = validSnapshot(100, 'Cash')
+    const after = validSnapshot(200, 'Wallet')
+    after.account.cash.instrument = 999
+    await seedReplica(storage, before)
+    await storage.commitCanonical({
+      before,
+      after,
+      outbox: [],
+      pushed: true,
+      pendingDictionaries: true,
+    })
+    const repaired = {
+      ...after,
+      instrument: { ...after.instrument, 999: makeInstrument({ id: 999 }) },
+    }
+    await storage.commitCanonical({
+      before: after,
+      after: repaired,
+      outbox: [],
+      pushed: true,
+    })
+    expect((await storage.listHistory({ limit: 1 })).nextBeforeSequence).toBe(3)
+    expect(
+      (await storage.listHistory({ limit: 1, beforeSequence: 3 })).entries.map(
+        e => e.sequence
+      )
+    ).toEqual([1])
+    await storage.compactOneBatch()
+    await expect(storage.loadHistoricalState(2)).rejects.toThrow(
+      'awaiting dictionary recovery'
+    )
+    const page = await storage.listHistory({ limit: 1 })
+    expect(page.entries.map(e => e.sequence)).toEqual([3])
+    expect(page.nextBeforeSequence).toBeUndefined()
+    expect(await storage.loadHistoricalState(3)).toEqual(repaired)
+    await storage.compactOneBatch()
+    expect(
+      (await storage.listHistory({ limit: 1 })).entries.map(e => e.sequence)
+    ).toEqual([3])
+  })
+
   it('compacts one bounded oldest prefix and keeps the live state intact', async () => {
     const storage = createReplicaStorage(uniqueDatabaseName(), {
       maxAge: 150,
@@ -295,7 +344,7 @@ describe('ReplicaStorage', () => {
     })
   })
 
-  it('reports an outbox whose replay violates current-state invariants', async () => {
+  it('preserves a readable outbox whose replay needs another instrument', async () => {
     const storage = createReplicaStorage(uniqueDatabaseName())
     await seedReplica(storage, validSnapshot(100, 'Cash'))
     await storage.saveOutbox(7, [
@@ -309,14 +358,49 @@ describe('ReplicaStorage', () => {
 
     await expect(storage.loadCurrent()).resolves.toMatchObject({
       base: { account: { cash: { instrument: 1 } } },
-      outbox: {
-        status: 'corrupt',
-        reason: expect.stringContaining(
-          'account[0].instrument references a missing entity'
-        ),
-      },
+      outbox: { status: 'ready', commands: [{ issuedAt: 123 }] },
+      dictionaries: { headSequence: 1, outbox: [{ issuedAt: 123 }] },
     })
   })
+
+  it.each(['owner', 'cursor', 'outbox', 'head', 'cleared'])(
+    'rejects a stale repair after a concurrent %s change',
+    async change => {
+      const dbName = uniqueDatabaseName()
+      const first = createReplicaStorage(dbName)
+      const second = createReplicaStorage(dbName)
+      const before = validSnapshot(100, 'Cash')
+      before.account.cash.instrument = 999
+      await seedReplica(first, before)
+      const expected = (await first.loadCurrent())?.dictionaries
+      if (!expected || expected.optional) throw new Error('Expected repair')
+      if (change === 'owner')
+        await seedReplica(second, validSnapshot(100, 'Other', 8))
+      if (change === 'cursor')
+        await second.commitCanonical({
+          before,
+          after: { ...before, serverTimestamp: 200 },
+          outbox: [],
+          pushed: false,
+        })
+      if (change === 'outbox') await second.saveOutbox(7, [command(11)])
+      if (change === 'head')
+        await seedReplica(second, validSnapshot(100, 'Updated'))
+      if (change === 'cleared') await second.clear()
+      const latest = await second.loadCurrent()
+      expect(
+        await first.commitCanonical({
+          before,
+          after: validSnapshot(100, 'Cash'),
+          outbox: [],
+          pushed: false,
+          checkpointReason: 'recovery',
+          expected,
+        })
+      ).toBe(false)
+      expect(await second.loadCurrent()).toEqual(latest)
+    }
+  )
 
   it('destructively replaces the legacy v1 object store', async () => {
     const dbName = uniqueDatabaseName()

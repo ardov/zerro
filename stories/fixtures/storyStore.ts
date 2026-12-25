@@ -29,6 +29,7 @@ export type StoryScenario =
   | 'small-currency-amounts'
   | 'empty'
   | 'recovery'
+  | 'dictionary-warning'
   | 'persistence-warning'
 
 export function makeStoryStore(scenario: StoryScenario = 'demo') {
@@ -410,6 +411,11 @@ export function makeStoryStore(scenario: StoryScenario = 'demo') {
             current: createEmptyDataStore(),
             base: createEmptyDataStore(),
           },
+        }
+      case 'dictionary-warning':
+        return {
+          ...demoState,
+          sync: { ...demoState.sync, dictionaryWarning: 'tag' as const },
         }
       case 'recovery':
         return {

@@ -24,6 +24,7 @@ export {
   compactPersistedReplica,
   discardPersistedOutbox,
   persistRecoveryCheckpoint,
+  persistStartupDictionaries,
   waitForPersistedReplica,
 } from './replicaPersistence'
 

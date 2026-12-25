@@ -1,5 +1,9 @@
 import { AccountType } from '../entities/accounts'
-import { eachReferenceIssue, withRowDetails } from './entityGraph'
+import {
+  eachReferenceIssue,
+  withRowDetails,
+  type TDictionaryReference,
+} from './entityGraph'
 import { dataEntityKeys, type TDataStore } from './store'
 
 export const dataStoreValidatorVersion = 3 as const
@@ -9,7 +13,8 @@ export type TDataStoreValidationResult =
 
 /** Accept bootstrapping snapshots; a live replica needs one root user, one debt account, valid references, and acyclic tags. */
 export function validateDataStore(
-  store: TDataStore
+  store: TDataStore,
+  options?: { onDictionaryGap: (gap: TDictionaryReference) => void }
 ): TDataStoreValidationResult {
   try {
     validateShape(store)
@@ -30,10 +35,14 @@ export function validateDataStore(
       fail(`expected exactly one debt account, found ${debtAccounts.length}`)
     }
 
-    eachReferenceIssue(store, issue => {
-      if (issue.reference.read === 'tolerate') return
-      fail(issue.message)
-    })
+    eachReferenceIssue(
+      store,
+      issue => {
+        if (issue.reference.read === 'tolerate') return
+        fail(issue.message)
+      },
+      options
+    )
 
     Object.values(store.reminder).forEach((reminder, index) => {
       if (reminder.points === null) return

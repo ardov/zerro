@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { JournalRecoveryNotice } from './JournalRecoveryNotice'
 import { PersistenceWarningNotice } from './PersistenceWarningNotice'
 import { ErrorMessage } from './ErrorBoundary/ErrorMessage'
@@ -37,6 +37,24 @@ export const JournalRecoveryMobile: Story = {
     await expect(notice.scrollWidth).toBeLessThanOrEqual(notice.clientWidth)
     await expect(notice.getBoundingClientRect().bottom).toBeLessThanOrEqual(
       window.innerHeight
+    )
+  },
+}
+
+export const MissingCategory: Story = {
+  parameters: { app: { scenario: 'dictionary-warning', globalWidgets: false } },
+  globals: { locale: 'ru', viewport: { value: 'iphone13' } },
+  render: () => <JournalRecoveryNotice />,
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body)
+    const notice = await body.findByRole('alert')
+    await expect(notice).toHaveTextContent('Некоторые категории бюджета')
+    await expect(notice.scrollWidth).toBeLessThanOrEqual(notice.clientWidth)
+    await userEvent.click(
+      within(notice).getByRole('button', { name: 'Закрыть' })
+    )
+    await waitFor(() =>
+      expect(body.queryByRole('alert')).not.toBeInTheDocument()
     )
   },
 }

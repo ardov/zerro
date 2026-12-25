@@ -1,4 +1,5 @@
 import type { TToken, TZmDiff, TZmRequest } from '@/6-shared/types'
+import type { TDictionary } from '@/zerro-core/replica'
 import type { EndpointPreference } from './endpoints'
 import { endpoints } from './endpoints'
 import { readRetryAfterMs } from './retryAfter'
@@ -18,7 +19,8 @@ export class DiffRequestError extends Error {
 export async function fetchDiff(
   token: TToken,
   preference: EndpointPreference,
-  diff: TZmDiff = { serverTimestamp: 0 }
+  diff: TZmDiff = { serverTimestamp: 0 },
+  dictionary?: { key: TDictionary; signal: AbortSignal }
 ) {
   if (!token) throw Error('No token')
 
@@ -29,12 +31,15 @@ export async function fetchDiff(
 
   const url = endpoints[preference].diff
   const body: TZmRequest = {
-    ...diff,
+    ...(dictionary
+      ? { serverTimestamp: diff.serverTimestamp, forceFetch: [dictionary.key] }
+      : diff),
     currentClientTimestamp: getCurrentClientTimestamp(diff),
   }
 
   const response = await fetch(url, {
     method: 'POST',
+    signal: dictionary?.signal,
     body: JSON.stringify(body),
     headers: {
       'Content-Type': 'application/json',
@@ -59,7 +64,7 @@ export async function fetchDiff(
   const apiError = readApiError(json)
   if (apiError)
     throw new DiffRequestError(
-      JSON.stringify(apiError),
+      dictionary ? 'Dictionary request failed' : JSON.stringify(apiError),
       response.status,
       readRetryAfterMs(response)
     )

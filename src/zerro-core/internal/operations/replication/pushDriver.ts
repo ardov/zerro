@@ -8,6 +8,7 @@ import {
 import type { TCommand } from '../materialization'
 import {
   acceptPushChunk,
+  beginPush,
   shrinkPushChunk,
   type TAcceptedPushChunk,
   type TPreparedPush,
@@ -36,7 +37,9 @@ export type TPushSendResult =
       cause?: unknown
     }
 
-export type TPushCommitResult = { ok: true } | { ok: false; message: string }
+export type TPushCommitResult =
+  | { ok: true; repaired?: boolean }
+  | { ok: false; message: string; recovery?: boolean }
 
 export type TPushEvent =
   | { type: 'sending'; progress: TPushProgressRow[] }
@@ -90,6 +93,7 @@ export type TPushOutcome =
       itemTooLarge?: boolean
       cause?: unknown
     }
+  | { kind: 'recovery'; message: string }
   | { kind: 'abandoned'; progress: TPushProgressRow[]; message: string }
 
 export function isRetryablePushStatus(status: number | undefined): boolean {
@@ -164,6 +168,8 @@ export async function drivePush(
         canonicalPatch: response.patch,
       })
       if (!committed.ok) {
+        if (committed.recovery)
+          return { kind: 'recovery', message: committed.message }
         return {
           kind: 'abandoned',
           progress,
@@ -171,11 +177,36 @@ export async function drivePush(
         }
       }
 
-      if (!accepted.next) {
+      // A dictionary repair may change reference pruning. Rebuild only the
+      // still-captured prefix, never include edits made during the exchange.
+      let next = accepted.next
+      if (next && committed.repaired) {
+        const { base, outbox } = ports.readReplica()
+        const {
+          capturedOutboxCount,
+          pendingCapturedCommands,
+          sentAt,
+          maxBytes,
+          measure,
+        } = next.run
+        next = beginPush(
+          {
+            base,
+            outbox: outbox.slice(
+              0,
+              capturedOutboxCount + pendingCapturedCommands
+            ),
+          },
+          sentAt,
+          { maxBytes, measure }
+        )
+        progress = combinedProgress(confirmed, next?.progress ?? [])
+      }
+      if (!next) {
         report({ type: 'done', progress })
         return { kind: 'done' }
       }
-      prepared = accepted.next
+      prepared = next
       retries = 0
       report({ type: 'sending', progress })
       continue

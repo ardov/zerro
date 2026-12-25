@@ -1,7 +1,10 @@
 import type { Middleware } from '@reduxjs/toolkit'
 import type { TDataStore } from '@/6-shared/types'
 import type { TCommand } from '@/zerro-core/replica'
-import { replicaStorage } from '@/6-shared/api/replicaStorage'
+import {
+  replicaStorage,
+  type TCanonicalCommit,
+} from '@/6-shared/api/replicaStorage'
 import {
   acceptClientPushChunk,
   appendClientCommand,
@@ -20,6 +23,7 @@ type TReplicaStateSource = {
     current: TDataStore
     base: TDataStore
     outbox: TCommand[]
+    checkingReceipt?: boolean
     journalRecoveryRequired: boolean
     outboxRecoveryReason: string | null
   }
@@ -59,6 +63,7 @@ export const replicaPersistenceMiddleware: Middleware =
       return result
 
     if (applyServerPatch.match(action)) {
+      if (action.payload.persistedBase) return result
       if (after.data.rootUserId === null || after.data.journalRecoveryRequired)
         return result
       const checkpointReason = recoveryRequired
@@ -71,9 +76,10 @@ export const replicaPersistenceMiddleware: Middleware =
       enqueuePrimary(api.dispatch, async () => {
         await replicaStorage.commitCanonical({
           before: beforeBase,
+          deletion: action.payload.deletion,
           after: after.data.base,
           outbox: after.data.outbox,
-          pushed: false,
+          pushed: !!before.data.checkingReceipt,
           checkpointReason,
         })
         // Retention is secondary: a failed pass only postpones it and must
@@ -92,10 +98,14 @@ export const replicaPersistenceMiddleware: Middleware =
       enqueuePrimary(api.dispatch, async () => {
         await replicaStorage.commitCanonical({
           before: beforeBase,
+          deletion: action.payload.deletion,
           after: after.data.base,
           outbox: after.data.outbox,
           pushed: true,
+          ...(after.data.checkingReceipt && { pendingDictionaries: true }),
         })
+        // Keep the last usable point until the receipt can be displayed.
+        if (after.data.checkingReceipt) return
         await replicaStorage
           .compactOneBatch()
           .catch(error =>
@@ -105,7 +115,11 @@ export const replicaPersistenceMiddleware: Middleware =
       return result
     }
 
-    if (isOutboxMutation(action) && after.data.rootUserId !== null) {
+    if (
+      !after.data.checkingReceipt &&
+      isOutboxMutation(action) &&
+      after.data.rootUserId !== null
+    ) {
       const rootUserId = after.data.rootUserId
       const outbox = [...after.data.outbox]
       // A colour drag edits the outbox every frame: refresh the save still
@@ -182,6 +196,28 @@ export function persistRecoveryCheckpoint(snapshot: TDataStore): Promise<void> {
     console.error('Failed to persist recovered replica', error)
   )
   return recovery
+}
+
+/** Persist cold recovery against the version read at startup before publishing its result. */
+export async function persistStartupDictionaries(
+  dispatch: (action: ReturnType<typeof persistenceFailed>) => unknown,
+  isCurrent: () => boolean,
+  commit: Pick<
+    TCanonicalCommit,
+    'before' | 'after' | 'outbox' | 'checkpointReason'
+  > &
+    Required<Pick<TCanonicalCommit, 'expected'>>
+): Promise<boolean | undefined> {
+  let saved: boolean | undefined
+  enqueuePrimary(dispatch, async () => {
+    if (!isCurrent()) return
+    saved = await replicaStorage.commitCanonical({
+      ...commit,
+      pushed: false,
+    })
+  })
+  await waitForPersistedReplica()
+  return saved
 }
 
 /** Startup retention is best effort. Failure only postpones compaction. */

@@ -1,6 +1,7 @@
 import type { PayloadAction } from '@reduxjs/toolkit'
 import { createSlice, original } from '@reduxjs/toolkit'
 import {
+  acceptCanonicalBase,
   acceptCanonicalPatch,
   type TAcceptedPushChunk,
   appendOutbox,
@@ -20,6 +21,7 @@ import { withPerf } from '@/6-shared/helpers/performance'
 import type { TDataStore, TNormalizedPatch } from '@/6-shared/types'
 
 interface DataSlice {
+  checkingReceipt?: boolean
   rootUserId: number | null
   current: TDataStore
   base: TDataStore
@@ -44,6 +46,9 @@ export type TAcceptedPushReplica = Omit<TAcceptedPushChunk, 'next' | 'progress'>
 
 export interface TServerPatch extends TNormalizedPatch {
   fullReload?: boolean
+  preparedBase?: TDataStore
+  /** Cold dictionary enrichment already committed against the stored revision. */
+  persistedBase?: TDataStore
 }
 
 const initialBase = createEmptyDataStore()
@@ -145,9 +150,15 @@ const { reducer, actions } = createSlice({
         // Core results share entity references with their input. Keep Immer
         // drafts out of those snapshots, including when auto-freeze is off.
         const snapshot = original(state)!
-        const { fullReload, ...canonicalPatch } = payload
+        const {
+          fullReload,
+          persistedBase,
+          preparedBase = persistedBase,
+          ...canonicalPatch
+        } = payload
         if (fullReload) {
-          const checkpoint = applyPatch(createEmptyDataStore(), canonicalPatch)
+          const checkpoint =
+            preparedBase ?? applyPatch(createEmptyDataStore(), canonicalPatch)
           // Validate the server snapshot first so rejection cannot replace the accepted base or discard pending commands.
           const validation = validateDataStore(checkpoint)
           if (!validation.ok) {
@@ -186,7 +197,10 @@ const { reducer, actions } = createSlice({
           state.base = checkpoint
           return
         }
-        const accepted = acceptCanonicalPatch(snapshot, canonicalPatch)
+        const accepted = preparedBase
+          ? acceptCanonicalBase(snapshot, preparedBase)
+          : acceptCanonicalPatch(snapshot, canonicalPatch)
+        state.checkingReceipt = false
 
         state.base = accepted.base
         state.current = accepted.current
@@ -199,11 +213,27 @@ const { reducer, actions } = createSlice({
         }
       }
     ),
+    dictionaryRecoveryRequired: (state, { payload }: PayloadAction<string>) => {
+      state.checkingReceipt = false
+      state.journalRecoveryRequired = true
+      state.journalRecoveryReason = payload
+    },
     acceptClientPushChunk: withPerf(
       'acceptClientPushChunk',
-      (state, { payload }: PayloadAction<TAcceptedPushReplica>) => {
+      (
+        state,
+        {
+          payload,
+        }: PayloadAction<
+          TAcceptedPushReplica & {
+            checkingReceipt?: boolean
+            deletion?: TNormalizedPatch['deletion']
+          }
+        >
+      ) => {
         state.base = payload.base
-        state.current = payload.current
+        state.checkingReceipt = payload.checkingReceipt
+        if (!payload.checkingReceipt) state.current = payload.current
         state.outbox = payload.outbox
         state.redo = payload.redo
         state.rootUserId = getRootUserId(payload.base.user) ?? state.rootUserId
@@ -326,6 +356,7 @@ export const {
   appendClientCommand,
   editClientCommand,
   prepareClientSync,
+  dictionaryRecoveryRequired,
   acceptClientPushChunk,
   undoClientCommand,
   redoClientCommand,

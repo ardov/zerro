@@ -37,6 +37,7 @@ export type TSyncProgress = Extract<
 >
 
 export type TSyncState = {
+  dictionaryWarning?: 'country' | 'tag'
   status: TSyncStatus
   lastResult: TLastSyncResult | null
   detailsOpen: boolean
@@ -52,6 +53,13 @@ const { reducer, actions } = createSlice({
   name: 'sync',
   initialState,
   reducers: {
+    dictionaryWarningChanged: (
+      state,
+      { payload }: PayloadAction<TSyncState['dictionaryWarning']>
+    ) => {
+      state.dictionaryWarning = payload
+    },
+    syncReset: () => initialState,
     syncStarted: state => {
       state.status = { kind: 'pulling' }
       state.detailsOpen = false
@@ -80,6 +88,8 @@ const { reducer, actions } = createSlice({
 export default reducer
 
 export const {
+  dictionaryWarningChanged,
+  syncReset,
   syncDetailsClosed,
   syncDetailsOpened,
   syncFinished,

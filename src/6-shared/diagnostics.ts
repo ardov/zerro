@@ -155,6 +155,12 @@ export function captureDataWarnings(
     eachReferenceIssue(
       store,
       ({ reference, actual, expected, reason }) => {
+        if (
+          reason === 'missing_reference' &&
+          reference.from === 'budget' &&
+          reference.to === 'tag'
+        )
+          return
         visit({
           entity: reference.from,
           field: reference.field,

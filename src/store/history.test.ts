@@ -19,7 +19,7 @@ import {
   makeStore,
 } from '@/zerro-core/support/testing/zenmoneyTestData'
 import * as replica from '@/zerro-core/replica'
-import { appendClientCommand, applyServerPatch } from './data'
+import { appendClientCommand, applyServerPatch, resetData } from './data'
 import {
   clearPersistedLocalData,
   resetReplicaPersistenceForTests,
@@ -68,6 +68,21 @@ describe('paged history view', () => {
       { sequence: 1, kind: 'checkpoint', pushed: true },
     ])
     expect(storageMock.loadHistoricalState).not.toHaveBeenCalled()
+  })
+
+  it('drops loaded and in-flight history when the replica is reset', async () => {
+    const first = snapshot(100, 'Cash')
+    const store = makeStoreWithState(first)
+    storageMock.listHistory.mockResolvedValue({
+      entries: [replica.createCheckpointEntry(7, 1, 'full-sync', first)],
+    })
+    await store.dispatch(loadHistoryPage() as any)
+    expect(selectHistoryEntries(store.getState())).toHaveLength(1)
+    const page = store.dispatch(loadHistoryPage({ replace: true }) as any)
+    store.dispatch(resetData())
+    await page
+    expect(selectHistoryEntries(store.getState())).toEqual([])
+    expect(store.getState().history.pageStatus).toBe('idle')
   })
 
   it('waits for pending replica writes before reading a page', async () => {

@@ -7,19 +7,24 @@ import { applyServerPatch, resetData } from '@/store/data'
 import { resetViews } from '@/store/view'
 import { refreshData } from '@/4-features/sync'
 import { convertDiff } from '@/6-shared/api/zm-adapter'
+import { cancelDictionaryRecovery } from './dictionaryRecovery'
+import { syncReset } from '@/store/sync'
 import { clearLocalData } from './localData'
 import { zmPreferenceStorage } from '@/6-shared/api/zmPreferenceStorage'
 import { i18n } from '@/6-shared/localization'
 import { loadSavedCurrency, setSavedCurrency } from '@/store/displayCurrency'
 
-export const logOut = (): AppThunk<Promise<void>> => async dispatch => {
-  dispatch(resetData())
-  dispatch(resetViews())
-  dispatch(setToken(null))
-  tokenStorage.clear()
-  dispatch(loadSavedCurrency())
-  await dispatch(clearLocalData())
-}
+export const logOut =
+  (): AppThunk<Promise<void>> => async (dispatch, getState) => {
+    cancelDictionaryRecovery(getState)
+    dispatch(syncReset())
+    dispatch(resetData())
+    dispatch(resetViews())
+    dispatch(setToken(null))
+    tokenStorage.clear()
+    dispatch(loadSavedCurrency())
+    await dispatch(clearLocalData())
+  }
 
 export const logIn =
   (endpoint: EndpointPreference): AppThunk =>

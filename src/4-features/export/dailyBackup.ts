@@ -32,6 +32,7 @@ export function selectBackupUser(state: RootState) {
   if (
     !state.token ||
     state.token === fakeToken ||
+    state.data.checkingReceipt ||
     state.data.journalRecoveryRequired ||
     !supportsBackupFolders()
   )

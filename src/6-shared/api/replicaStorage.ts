@@ -1,6 +1,11 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { TDataStore } from '@/6-shared/types'
+import type {
+  TDataStore,
+  TDataEntityKey,
+  TNormalizedPatch,
+} from '@/6-shared/types'
 import { idbBaseName } from '@/6-shared/config'
+import { deepEqual } from '@/6-shared/helpers/deepEqual'
 import {
   compactJournalEntries,
   createCheckpointEntry,
@@ -12,7 +17,9 @@ import {
   reportableRecoveryReason,
   validateDataStore,
   type TCommand,
+  type TDictionaryReference,
   type TJournalEntry,
+  type TTransitionEntry,
 } from '@/zerro-core/replica'
 
 const DATABASE_VERSION = 2
@@ -23,6 +30,7 @@ const DEFAULT_MAX_BYTES = 100 * 1024 * 1024
 const DEFAULT_COMPACTION_BATCH_SIZE = 100
 
 export type TPersistedReplica = {
+  deletedTagIds?: string[]
   rootUserId: number
   serverTimestamp: number
   headSequence: number
@@ -37,7 +45,15 @@ export type TLoadedOutbox =
   | { status: 'ready'; commands: TCommand[] }
   | { status: 'corrupt'; reason: string }
 
+export type TStartupRevision = Pick<
+  TPersistedReplica,
+  'headSequence' | 'outbox'
+>
+
+/** A required dictionary must be resolved and durably committed before hydration. */
 export type TLoadedReplica = {
+  deletedTagIds?: string[]
+  dictionaries?: TStartupRevision & { optional: boolean }
   rootUserId: number
   base: TDataStore
   outbox: TLoadedOutbox
@@ -49,11 +65,14 @@ export type TRecoveryReplica = {
 }
 
 export type TCanonicalCommit = {
+  deletion?: TNormalizedPatch['deletion']
   before: TDataStore
   after: TDataStore
   outbox: TCommand[]
   pushed: boolean
   checkpointReason?: 'full-sync' | 'recovery'
+  expected?: TStartupRevision
+  pendingDictionaries?: boolean
 }
 
 export type THistoryPage = {
@@ -85,11 +104,10 @@ interface ZerroReplicaDB extends DBSchema {
 }
 
 export type ReplicaStorage = {
-  loadCurrent(
-    inspectBase?: (store: TDataStore) => void
-  ): Promise<TLoadedReplica | null>
+  loadCurrent(): Promise<TLoadedReplica | null>
   loadOutboxForRecovery(): Promise<TRecoveryReplica | null>
-  commitCanonical(commit: TCanonicalCommit): Promise<void>
+  /** Returns false if a delayed startup repair lost its compare-and-set. */
+  commitCanonical(commit: TCanonicalCommit): Promise<boolean>
   saveOutbox(rootUserId: number, outbox: TCommand[]): Promise<void>
   discardOutbox(): Promise<void>
   listHistory(options: {
@@ -129,7 +147,7 @@ export function createReplicaStorage(
     }))
 
   return {
-    async loadCurrent(inspectBase) {
+    async loadCurrent() {
       return measureStorageOperation('loadCurrent', async metrics => {
         const db = await getDatabase()
         const replica = await getSoleReplica(db)
@@ -165,14 +183,7 @@ export function createReplicaStorage(
         // The manifest cursor, not the last entry, is the accepted position:
         // a cursor-only pull advances it without writing an entry to replay.
         const base = { ...replayed, serverTimestamp: replica.serverTimestamp }
-        inspectBase?.(base)
-        assertValid(base)
-
-        return {
-          rootUserId: replica.rootUserId,
-          base,
-          outbox: parseLoadedOutbox(base, replica.outbox),
-        }
+        return inspectCandidate(replica, base)
       })
     },
 
@@ -197,13 +208,26 @@ export function createReplicaStorage(
       const entryStore = tx.objectStore(JOURNAL_ENTRIES_STORE)
       // A missing replica or different owner starts a new journal, rather than reporting corruption.
       const replicas = await replicaStore.getAll()
-      if (replicas.length !== 1 || replicas[0].rootUserId !== rootUserId) {
+      const replica = replicas[0]
+      if (
+        commit.expected &&
+        (replicas.length !== 1 ||
+          replica.rootUserId !== rootUserId ||
+          replica.headSequence !== commit.expected.headSequence ||
+          replica.serverTimestamp !== commit.before.serverTimestamp ||
+          !deepEqual(replica.outbox, commit.expected.outbox))
+      ) {
+        await tx.done
+        return false
+      }
+      if (replicas.length !== 1 || replica.rootUserId !== rootUserId) {
         await Promise.all([replicaStore.clear(), entryStore.clear()])
         const checkpoint = createCheckpointEntry(
           rootUserId,
           1,
           commit.checkpointReason ?? 'recovery',
-          commit.after
+          commit.after,
+          commit.pendingDictionaries
         )
         replicaStore.put({
           rootUserId,
@@ -213,32 +237,35 @@ export function createReplicaStorage(
           oldestSequence: 1,
           oldestServerTimestamp: commit.after.serverTimestamp,
           retainedBytes: checkpoint.byteSize,
+          deletedTagIds: deletedTags(commit),
           outbox: [],
         })
         entryStore.put(checkpoint)
         await tx.done
-        return
+        return true
       }
 
-      const replica = replicas[0]
       const nextSequence = replica.headSequence + 1
       const entry = commit.checkpointReason
         ? createCheckpointEntry(
             rootUserId,
             nextSequence,
             commit.checkpointReason,
-            commit.after
+            commit.after,
+            commit.pendingDictionaries
           )
         : createTransitionEntry(
             rootUserId,
             nextSequence,
             commit.before,
             commit.after,
-            commit.pushed
+            commit.pushed,
+            commit.pendingDictionaries
           )
       if (entry) entryStore.put(entry)
       replicaStore.put({
         ...replica,
+        deletedTagIds: deletedTags(commit, replica.deletedTagIds),
         serverTimestamp: commit.after.serverTimestamp,
         headSequence: entry ? nextSequence : replica.headSequence,
         latestCheckpointSequence:
@@ -249,6 +276,7 @@ export function createReplicaStorage(
         outbox: [...commit.outbox],
       })
       await tx.done
+      return true
     },
 
     async saveOutbox(rootUserId, outbox) {
@@ -288,16 +316,29 @@ export function createReplicaStorage(
           ),
           'prev'
         )
-      while (cursor && entries.length < limit) {
-        entries.push(cursor.value)
+      while (cursor) {
+        const entry = cursor.value
+        if (entry.pendingDictionaries) {
+          const repair = entries.at(-1)
+          if (
+            entry.kind === 'transition' &&
+            repair?.kind === 'transition' &&
+            repair.pushed &&
+            repair.sequence === entry.sequence + 1 &&
+            repair.serverTimestamp === entry.serverTimestamp
+          ) {
+            includeReceiptChanges(repair, entry)
+          }
+        } else {
+          if (entries.length >= limit) break
+          entries.push(entry)
+        }
         cursor = await cursor.continue()
       }
       const last = entries.at(-1)
       return {
         entries,
-        ...(last && last.sequence > replica.oldestSequence
-          ? { nextBeforeSequence: last.sequence }
-          : {}),
+        ...(last && cursor ? { nextBeforeSequence: last.sequence } : {}),
       }
     },
 
@@ -326,6 +367,9 @@ export function createReplicaStorage(
           descending.push(cursor.value)
           if (cursor.value.kind === 'checkpoint') break
           cursor = await cursor.continue()
+        }
+        if (descending[0]?.pendingDictionaries) {
+          throw new Error('Historical state is awaiting dictionary recovery')
         }
         if (descending.at(-1)?.kind !== 'checkpoint') {
           throw new Error('Historical checkpoint is missing')
@@ -448,28 +492,89 @@ async function getSoleReplica(
   return soleReplica(await db.getAll(REPLICAS_STORE))
 }
 
-function assertValid(state: TDataStore): void {
-  const validation = validateDataStore(state)
-  if (!validation.ok) throw new Error(validation.reason)
+/** Show a repaired receipt as one history point. The repair only adds
+ * missing rows, so its upserts are disjoint from the receipt's edits.
+ * Work on the cursor's copy only. Journal replay uses both durable entries. */
+function includeReceiptChanges(
+  repair: TTransitionEntry,
+  receipt: TTransitionEntry
+) {
+  const upsert = { ...receipt.transition.upsert }
+  const additions = repair.transition.upsert ?? {}
+  for (const key of Object.keys(additions) as TDataEntityKey[]) {
+    upsert[key] = [...(upsert[key] ?? []), ...(additions[key] ?? [])]
+  }
+  repair.transition = { ...receipt.transition, upsert }
 }
 
-function parseLoadedOutbox(
-  base: TDataStore,
-  value: unknown
-): TLoadedReplica['outbox'] {
-  const parsed = parsePersistedOutbox(value)
-  if (parsed.status === 'corrupt') return parsed
-  // Replaying nothing returns the base, which the caller has just validated.
-  if (!parsed.commands.length) return parsed
-  try {
-    assertValid(replayOutbox(base, parsed.commands))
-    return parsed
-  } catch (error) {
-    return {
-      status: 'corrupt',
-      reason: error instanceof Error ? error.message : String(error),
+// A stale budget can reference a removed category indefinitely, including
+// after journal compaction. Only authoritative delivery clears its exclusion.
+function deletedTags(commit: TCanonicalCommit, previous?: string[]) {
+  const removed = new Set(previous)
+  for (const row of commit.deletion ?? [])
+    if (row.object === 'tag' && typeof row.id === 'string') removed.add(row.id)
+  for (const id of removed)
+    if (Object.hasOwn(commit.after.tag, id)) removed.delete(id)
+  return removed.size ? [...removed] : undefined
+}
+
+function inspectCandidate(
+  replica: TPersistedReplica,
+  base: TDataStore
+): TLoadedReplica {
+  let required = false
+  let optional = false
+  const inspect = (snapshot: TDataStore) => {
+    const validation = validateDataStore(snapshot, {
+      onDictionaryGap(gap: TDictionaryReference) {
+        if (gap.required) required = true
+        else optional = true
+      },
+    })
+    if (!validation.ok) throw new Error(validation.reason)
+  }
+  inspect(base)
+  if (requireRootUserId(base) !== replica.rootUserId) {
+    throw new Error('Replica owner does not match checkpoint')
+  }
+  const baseRequiresRepair = required
+  let outbox = parsePersistedOutbox(replica.outbox)
+  if (outbox.status === 'ready' && outbox.commands.length) {
+    try {
+      inspect(replayOutbox(base, outbox.commands))
+    } catch (error) {
+      outbox = {
+        status: 'corrupt',
+        reason: error instanceof Error ? error.message : String(error),
+      }
     }
   }
+  const candidate = {
+    rootUserId: replica.rootUserId,
+    base,
+    outbox,
+    ...(replica.deletedTagIds && { deletedTagIds: replica.deletedTagIds }),
+  }
+  if (outbox.status === 'corrupt') {
+    // A quarantined queue precludes repair. Never expose an invalid base.
+    if (baseRequiresRepair) {
+      const validation = validateDataStore(base)
+      if (!validation.ok) throw new Error(validation.reason)
+    }
+    return candidate
+  }
+  if (required || optional) {
+    return {
+      ...candidate,
+      // Compare raw commands, since parsing can sanitize an outdated label.
+      dictionaries: {
+        optional: !required,
+        headSequence: replica.headSequence,
+        outbox: replica.outbox,
+      },
+    }
+  }
+  return candidate
 }
 
 function parsePersistedOutbox(value: unknown): TLoadedOutbox {

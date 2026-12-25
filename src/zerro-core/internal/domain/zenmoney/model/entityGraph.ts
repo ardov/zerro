@@ -245,6 +245,38 @@ export function dataValueType(value: unknown): string {
   return typeof value
 }
 
+export const dictionaryOrder = [
+  'company',
+  'country',
+  'instrument',
+  'tag',
+] as const
+export type TDictionary = (typeof dictionaryOrder)[number]
+
+export type TDictionaryReference = {
+  from: TDataEntityKey
+  sourceId: number | string
+  field: string
+  target: TDictionary
+  targetId: number | string
+  required: boolean
+}
+
+type TGapVisitor = (gap: TDictionaryReference) => void
+
+export function isDictionary(key: TDataEntityKey): key is TDictionary {
+  return dictionaryOrder.some(target => target === key)
+}
+
+function isDictionaryId(id: unknown): id is string | number {
+  return typeof id === 'number'
+    ? Number.isSafeInteger(id) && id >= 0
+    : typeof id === 'string' &&
+        id.length > 0 &&
+        id !== 'prototype' &&
+        !Object.hasOwn(Object.prototype, id)
+}
+
 export type TReferenceIssue = {
   reason: 'missing_field' | 'invalid_type' | 'missing_reference'
   expected: string
@@ -260,7 +292,13 @@ export function eachReferenceIssue(
   {
     previous,
     includeCompatible = false,
-  }: { previous?: TDataStore; includeCompatible?: boolean } = {}
+    onDictionaryGap,
+  }: {
+    previous?: TDataStore
+    includeCompatible?: boolean
+    /** Divert recoverable misses to the caller, including tolerated references. */
+    onDictionaryGap?: TGapVisitor
+  } = {}
 ): void {
   dataEntityKeys.forEach(key => {
     const references = referencesFrom(key)
@@ -280,7 +318,8 @@ export function eachReferenceIssue(
           key,
           index,
           visit,
-          includeCompatible
+          includeCompatible,
+          onDictionaryGap
         )
       })
     })
@@ -309,7 +348,8 @@ function checkReference(
   key: TDataEntityKey,
   rowIndex: number,
   visit: (issue: TReferenceIssue) => void,
-  includeCompatible: boolean
+  includeCompatible: boolean,
+  onDictionaryGap?: TGapVisitor
 ): void {
   const value = row[reference.field]
   const expectedId = idTypes[reference.to]
@@ -356,8 +396,27 @@ function checkReference(
       (!Number.isSafeInteger(id) || id < 0)
     )
       report('invalid_type', field, id, 'non-negative integer', true)
-    else if (!present && !reference.allowMissingTarget)
-      report('missing_reference', field, id, expectedId, true)
+    else if (!present) {
+      // Original transaction currencies may legitimately be absent even in the complete catalog.
+      if (
+        onDictionaryGap &&
+        isDictionary(reference.to) &&
+        !(reference.to === 'instrument' && reference.allowMissingTarget) &&
+        isDictionaryId(id) &&
+        (typeof row.id === 'number' || typeof row.id === 'string')
+      ) {
+        onDictionaryGap({
+          from: reference.from,
+          sourceId: row.id,
+          field: reference.field,
+          target: reference.to,
+          targetId: id,
+          required:
+            !reference.allowMissingTarget && reference.read !== 'tolerate',
+        })
+      } else if (!reference.allowMissingTarget)
+        report('missing_reference', field, id, expectedId, true)
+    }
   }
 
   if (isEmptyReference(reference, value, row)) return

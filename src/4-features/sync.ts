@@ -1,3 +1,11 @@
+import {
+  canReadDictionaries,
+  createDictionaryRun,
+  dictionaryRetryBlocked,
+  hasPendingDictionaries,
+  scheduleDictionaryRecovery,
+} from './dictionaryRecovery'
+import { dictionaryRecoveryRequired } from '@/store/data/slice'
 import { getSyncCursor } from '@/store/data/selectors'
 import { getToken } from '@/store/token'
 import { track } from '@/6-shared/analytics'
@@ -7,6 +15,7 @@ import {
   captureReloadFailure,
 } from '@/6-shared/diagnostics'
 import {
+  dictionaryWarningChanged,
   syncFinished,
   syncStarted,
   syncStatusChanged,
@@ -22,12 +31,16 @@ import {
   prepareClientSync,
   waitForPersistedReplica,
 } from '@/store/data'
-import type { TNormalizedPatch } from '@/6-shared/types'
+import type { TDataStore, TNormalizedPatch } from '@/6-shared/types'
 import { measureRequestBytes } from '@/6-shared/api/zm-adapter'
 import { zmPreferenceStorage } from '@/6-shared/api/zmPreferenceStorage'
 import { refreshSelectedHistoryPoint } from '@/store/history'
 import {
   beginPush,
+  collectDictionaryGaps,
+  isCursorOnly,
+  getRootUserId,
+  validateDataStore,
   applyPatch,
   reportableRecoveryReason,
   DEFAULT_PUSH_MAX_BYTES,
@@ -50,7 +63,8 @@ type TSyncRuntime = {
 export const syncData =
   (runtime: TSyncRuntime = {}): AppThunk<Promise<void>> =>
   async (dispatch, getState) => {
-    if (syncIsBlocked(getState())) return
+    if (syncIsBlocked(getState()) || dictionaryRetryBlocked(getState, true))
+      return
     const sentAt = now(runtime)
     const maxBytes = runtime.maxBytes ?? DEFAULT_PUSH_MAX_BYTES
     let prepared: ReturnType<typeof beginPush>
@@ -91,24 +105,57 @@ export const syncData =
       })
     )
 
+    const dictionaries = createDictionaryRun(getState, true, 'push')
+    let owned = getState().sync.status
+    let enrich = false
     let outcome: TPushOutcome
     try {
       outcome = await drivePush(
         prepared,
-        pushPorts(dispatch, getState, runtime)
+        pushPorts(dispatch, getState, runtime, dictionaries, {
+          enrich: () => {
+            enrich = true
+          },
+          progress: status => {
+            dispatch(syncStatusChanged({ status }))
+            owned = getState().sync.status
+          },
+        })
       )
     } catch (error) {
+      if (!dictionaries.isCurrent()) return
       // Nothing may leave the slice mid-push: a status that never returns to
       // rest blocks every later sync until the page is reloaded.
       console.error('Syncing failed', error)
       dispatch(syncFinished(failedResult(now(runtime), getErrorMessage(error))))
       return
+    } finally {
+      if (!dictionaries.isCurrent() && getState().sync.status === owned) {
+        if (getState().data.checkingReceipt)
+          dispatch(dictionaryRecoveryRequired('Replica changed'))
+        dispatch(syncStatusChanged({ status: { kind: 'idle' } }))
+      }
     }
 
+    if (!dictionaries.isCurrent()) return
+    if (outcome.kind === 'recovery') {
+      dispatch(dictionaryRecoveryRequired(outcome.message))
+      dispatch(
+        syncFinished(
+          failedResult(
+            now(runtime),
+            outcome.message,
+            dictionaries.failure ?? 'validation'
+          )
+        )
+      )
+      return
+    }
     if (outcome.kind === 'done') {
       track('sync_completed', { mode: 'update' })
       console.log(`✅ Data synced ${formatDate(new Date(), 'HH:mm:ss')}`)
       dispatch(syncFinished(successResult(now(runtime))))
+      if (enrich) await dispatch(scheduleDictionaryRecovery(dictionaries))
       return
     }
     if (outcome.kind === 'abandoned') {
@@ -174,13 +221,17 @@ export const reloadData = (): AppThunk =>
 function pushPorts(
   dispatch: Parameters<AppThunk>[0],
   getState: Parameters<AppThunk>[1],
-  runtime: TSyncRuntime
+  runtime: TSyncRuntime,
+  dictionaries: ReturnType<typeof createDictionaryRun>,
+  callbacks: { enrich: () => void; progress: (status: TSyncStatus) => void }
 ): TPushDriverPorts {
   return {
     now: () => now(runtime),
     sleep: milliseconds => sleep(runtime, milliseconds),
     readReplica: () => getState().data,
     send: async request => {
+      if (!dictionaries.isCurrent())
+        return { ok: false, message: 'Session changed', retryable: false }
       const response = await sync(
         getToken(getState()) || '',
         zmPreferenceStorage.get(),
@@ -194,21 +245,63 @@ function pushPorts(
         retryAfterMs: response.retryAfterMs,
       }
     },
-    commit: async ({ accepted }) => {
+    commit: async ({ accepted, canonicalPatch }) => {
+      if (!dictionaries.isCurrent())
+        return { ok: false, message: 'Session changed' }
+      dictionaries.observe(canonicalPatch)
       const previous = getState().data.base
-      dispatch(applyPushChunk(accepted))
-      captureDataWarnings(getState().data.base, 'push', previous)
+      const gaps = canReadDictionaries(getState())
+        ? collectDictionaryGaps(accepted.base, accepted.outbox, previous)
+        : []
+      const required = gaps.some(g => g.required)
+      dispatch(applyPushChunk(accepted, required, canonicalPatch.deletion))
       await waitForPersistedReplica()
       if (getState().data.persistenceWarning) {
-        // The server already accepted this chunk. Retrying can resend confirmed work; surface the persistence warning instead.
-        return { ok: false, message: 'Accepted sync data could not be stored' }
+        return {
+          ok: false,
+          message: 'Accepted sync data could not be stored',
+          recovery: required,
+        }
       }
+      if (!dictionaries.isCurrent())
+        return { ok: false, message: 'Session changed' }
+      if (required) {
+        try {
+          const result = await dictionaries.resolve(
+            accepted.base,
+            getState().data.outbox,
+            previous
+          )
+          if (result.cancelled || result.required)
+            return {
+              ok: false,
+              recovery: true,
+              message: result.required ?? 'Replica changed',
+            }
+          dispatch(applyServerPatch(result.additions))
+          await waitForPersistedReplica()
+          if (!dictionaries.isCurrent() || getState().data.persistenceWarning)
+            return {
+              ok: false,
+              message: 'Accepted sync data could not be stored',
+              recovery: true,
+            }
+          if (result.warning) dispatch(dictionaryWarningChanged(result.warning))
+        } catch {
+          return {
+            ok: false,
+            recovery: true,
+            message: 'Dictionary recovery failed',
+          }
+        }
+      } else if (gaps.length) callbacks.enrich()
+      captureDataWarnings(getState().data.base, 'push', previous)
       await dispatch(refreshSelectedHistoryPoint())
-      return { ok: true }
+      return { ok: true, repaired: required }
     },
     report: event => {
-      if (event.type === 'done') return
-      dispatch(syncStatusChanged({ status: statusOfEvent(event) }))
+      if (event.type !== 'done' && dictionaries.isCurrent())
+        callbacks.progress(statusOfEvent(event))
     },
   }
 }
@@ -258,16 +351,26 @@ function exchangeWithoutPush(
     )
       return
 
+    const manual = fullReload || !!options.runtime
+    if (dictionaryRetryBlocked(getState, manual)) return
+    const dictionaries = createDictionaryRun(
+      getState,
+      manual,
+      fullReload ? 'full-reload' : 'pull'
+    )
     const diff: TNormalizedPatch = {
       serverTimestamp: fullReload ? 0 : getSyncCursor(getState()),
     }
     dispatch(syncStarted())
+    const owned = getState().sync.status
     try {
       const response = await sync(
         getToken(getState()) || '',
         zmPreferenceStorage.get(),
         diff
       )
+      if (!dictionaries.isCurrent() || getState().data.base !== state.data.base)
+        return
       if (!response.data) {
         if (fullReload) captureReloadFailure('request', response.status)
         const failure = fullReload
@@ -279,10 +382,41 @@ function exchangeWithoutPush(
         return
       }
       const previous = getState().data.base
+      const checkpoint =
+        fullReload || (!diff.serverTimestamp && canReadDictionaries(state))
+      const plan = await preparePull(
+        getState,
+        dictionaries,
+        response.data,
+        checkpoint
+      )
+      if (
+        !dictionaries.isCurrent() ||
+        getState().data.base !== previous ||
+        plan.cancelled
+      )
+        return
+      if (plan.required) {
+        if (checkpoint || !plan.transient)
+          dispatch(dictionaryRecoveryRequired(plan.required))
+        dispatch(
+          syncFinished(
+            failedResult(
+              now(runtime),
+              plan.required,
+              plan.failure ?? 'validation'
+            )
+          )
+        )
+        return
+      }
+      if (plan.warning || plan.clearWarning)
+        dispatch(dictionaryWarningChanged(plan.warning))
       dispatch(
         applyServerPatch({
           ...response.data,
-          ...(fullReload ? { fullReload: true } : {}),
+          preparedBase: plan.base,
+          ...(checkpoint ? { fullReload: true } : {}),
         })
       )
       const {
@@ -301,7 +435,7 @@ function exchangeWithoutPush(
         captureDataWarnings(base, 'pull', previous)
       }
       if (
-        fullReload &&
+        checkpoint &&
         (journalRecoveryRequired || outboxRecoveryReason !== null)
       ) {
         const kind = outboxRecoveryReason !== null ? 'outbox' : 'journal'
@@ -317,18 +451,78 @@ function exchangeWithoutPush(
         dispatch(syncFinished(failedResult(now(runtime), reason, 'validation')))
         return
       }
+      await waitForPersistedReplica()
+      if (getState().sync.status !== owned || state.token !== getState().token)
+        return
+      if (getState().data.persistenceWarning) {
+        dispatch(
+          syncFinished(failedResult(now(runtime), 'Could not save replica'))
+        )
+        return
+      }
       await dispatch(refreshSelectedHistoryPoint())
+      if (getState().sync.status !== owned || state.token !== getState().token)
+        return
       track('sync_completed', { mode: fullReload ? 'update' : 'pull' })
       console.log(`✅ Data synced ${formatDate(new Date(), 'HH:mm:ss')}`)
       dispatch(syncFinished(successResult(now(runtime))))
+      if (plan.enrich) await dispatch(scheduleDictionaryRecovery(dictionaries))
     } catch (error) {
+      if (getState().sync.status !== owned) return
       const errorMessage = getErrorMessage(error)
       if (fullReload) captureReloadFailure('unexpected')
       else console.error('Syncing failed', error)
       const failure = fullReload ? 'unexpected' : undefined
       dispatch(syncFinished(failedResult(now(runtime), errorMessage, failure)))
+    } finally {
+      if (getState().sync.status === owned)
+        dispatch(syncStatusChanged({ status: { kind: 'idle' } }))
     }
   }
+}
+
+type PullPlan = {
+  base?: TDataStore
+  required?: string | null
+  failure?: TLastSyncResult['reloadFailure']
+  transient?: boolean
+  cancelled?: boolean
+  warning?: 'tag' | 'country'
+  clearWarning?: boolean
+  enrich?: boolean
+}
+
+async function preparePull(
+  getState: () => RootState,
+  run: ReturnType<typeof createDictionaryRun>,
+  patch: TNormalizedPatch,
+  checkpoint: boolean
+): Promise<PullPlan> {
+  const { data } = getState()
+  if (!canReadDictionaries(getState())) return {}
+  run.observe(patch)
+  const previous =
+    checkpoint || hasPendingDictionaries(getState) ? undefined : data.base
+  if (previous && isCursorOnly(patch)) return {}
+  const base = applyPatch(
+    checkpoint ? createEmptyDataStore() : data.base,
+    patch
+  )
+  const owner = getRootUserId(base.user)
+  if (
+    !owner ||
+    (checkpoint && !validateDataStore(base, { onDictionaryGap: () => {} }).ok)
+  )
+    return { base }
+  const outbox = data.rootUserId && data.rootUserId !== owner ? [] : data.outbox
+  const gaps = collectDictionaryGaps(base, outbox, previous)
+  if (!gaps.length) {
+    if (!previous) run.resolved()
+    return { base, clearWarning: !previous }
+  }
+  if (!checkpoint && !gaps.some(g => g.required)) return { base, enrich: true }
+  const result = await run.resolve(base, outbox, previous)
+  return { ...result, clearWarning: !result.optional }
 }
 
 function syncIsBlocked(state: RootState): boolean {
