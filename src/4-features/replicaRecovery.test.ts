@@ -134,6 +134,7 @@ describe('replica recovery across persisted reloads', () => {
     Reflect.deleteProperty(transaction, 'opOutcomeInstrument')
     syncMock.mockResolvedValueOnce({ data: response })
     await app.dispatch(reloadData())
+    expect(app.getState().sync.lastResult?.reloadFailure).toBe('validation')
     expect(app.getState().data.journalRecoveryReason).toBe(
       `${path} is missing (expected number) (row.id="purchase", opOutcomeInstrument=<missing>, target=instrument.id)`
     )

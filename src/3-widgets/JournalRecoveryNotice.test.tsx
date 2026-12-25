@@ -1,10 +1,11 @@
 import '@testing-library/jest-dom'
 import { configureStore } from '@reduxjs/toolkit'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Provider } from 'react-redux'
 import { describe, expect, it, vi } from 'vitest'
 import dataReducer from '@/store/data'
+import sync, { syncFinished, syncStarted } from '@/store/sync'
 
 const { askMock } = vi.hoisted(() => ({
   askMock: vi.fn(async () => undefined),
@@ -33,7 +34,7 @@ function createStore(
 ) {
   const data = dataReducer(undefined, { type: 'test/init' })
   return configureStore({
-    reducer: { data: dataReducer },
+    reducer: { data: dataReducer, sync },
     preloadedState: {
       data: {
         ...data,
@@ -75,6 +76,44 @@ describe('JournalRecoveryNotice', () => {
     )
     expect(dispatch).toHaveBeenCalledWith({ type: 'journal/reload' })
     expect(askMock).not.toHaveBeenCalled()
+  })
+
+  it('shows progress and allows retry without exposing the server response', async () => {
+    const store = createStore(true)
+    const dispatch = vi.spyOn(store, 'dispatch')
+    render(
+      <Provider store={store}>
+        <JournalRecoveryNotice />
+      </Provider>
+    )
+    act(() => {
+      store.dispatch(syncStarted())
+    })
+    expect(
+      screen.getByRole('button', { name: 'journalRecoveryLoading' })
+    ).toBeDisabled()
+    act(() => {
+      store.dispatch(
+        syncFinished({
+          finishedAt: 12,
+          isSuccessful: false,
+          errorMessage: 'private server response',
+          reloadFailure: 'access',
+        })
+      )
+    })
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('journalRecoveryError.access')
+    expect(alert).not.toHaveTextContent('private server response')
+    expect(alert).toHaveTextContent('broken graph')
+    await userEvent.click(
+      screen.getByRole('button', { name: 'journalRecoveryRetry' })
+    )
+    expect(dispatch).toHaveBeenCalledWith({ type: 'journal/reload' })
+    act(() => {
+      store.dispatch(syncStarted())
+    })
+    expect(alert).not.toHaveTextContent('journalRecoveryError.access')
   })
 
   it('waits for corrupt outbox recovery before offering a full reload', () => {

@@ -20,7 +20,10 @@ import { setAnalyticsUser, trackPageView } from '@/6-shared/analytics'
 import { OverlayHost } from '@/6-shared/overlays'
 import { useAppSelector } from '@/store'
 import { getLoginState } from '@/store/token'
-import { getLastSyncTime } from '@/store/data/selectors'
+import {
+  getJournalRecoveryRequired,
+  getLastSyncTime,
+} from '@/store/data/selectors'
 import { core } from '@/zerro-core/redux'
 
 import { HistoryShortcuts } from '@/4-features/historyShortcuts'
@@ -87,6 +90,7 @@ export default function App() {
 function Application() {
   const isLoggedIn = useAppSelector(getLoginState)
   const hasData = useAppSelector(state => !!getLastSyncTime(state))
+  const recovering = useAppSelector(getJournalRecoveryRequired)
   const navigation = isLoggedIn && hasData
   const userId = core.users.useRootId()
   useEffect(() => {
@@ -135,10 +139,10 @@ function Application() {
                   }
                 />
                 {Object.entries(signedInPages).map(([path, page]) => {
-                  let element = page
+                  let element: React.ReactNode = page
                   if (!isLoggedIn) element = auth
                   else if (!hasData && path !== '/token')
-                    element = <MainLoader />
+                    element = recovering ? null : <MainLoader />
                   return (
                     <Route
                       key={path}

@@ -25,6 +25,18 @@ beforeEach(() => {
   vi.clearAllMocks()
 })
 
+it('groups full reload failures by stage and status', async () => {
+  const { captureReloadFailure } = await import('./diagnostics')
+  captureReloadFailure('request', 401)
+  expect(Sentry.captureException).toHaveBeenCalledExactlyOnceWith(
+    new Error('Full reload failed: request (HTTP 401)'),
+    {
+      fingerprint: ['zenmoney-reload', 'request', '401'],
+      tags: { source: 'Full reload', kind: 'request', status: '401' },
+    }
+  )
+})
+
 function dataset() {
   return makeStore({
     instrument: { 1: makeInstrument({ id: 1 }) },

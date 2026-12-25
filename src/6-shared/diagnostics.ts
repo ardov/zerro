@@ -36,6 +36,20 @@ export function initSentry() {
   }
 }
 
+/** Server error text can contain private data. Only report the stage and HTTP status. */
+export function captureReloadFailure(
+  stage: 'request' | 'unexpected',
+  status?: number
+) {
+  if (!isProduction) return
+  const code = status?.toString() ?? 'unknown'
+  const suffix = status === undefined ? '' : ` (HTTP ${status})`
+  Sentry.captureException(new Error(`Full reload failed: ${stage}${suffix}`), {
+    fingerprint: ['zenmoney-reload', stage, code],
+    tags: { source: 'Full reload', kind: stage, status: code },
+  })
+}
+
 export function captureError(error: Error, errorInfo?: ErrorInfo) {
   if (!isProduction || !error) return
 

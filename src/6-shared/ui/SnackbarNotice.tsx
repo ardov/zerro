@@ -55,7 +55,7 @@ function SnackbarNoticeContents(props: SnackbarNoticeProps) {
               props.severity === 'info' && 'bg-info text-info-foreground'
             )}
           >
-            <Toast.Content className="flex items-start gap-3">
+            <Toast.Content className="flex max-h-[calc(100dvh-4.5rem)] items-start gap-3 overflow-y-auto">
               <div className="min-w-0 flex-1 text-body-sm">
                 {props.title && (
                   <Toast.Title className="m-0 mb-1 text-body font-medium" />

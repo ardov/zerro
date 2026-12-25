@@ -1,11 +1,16 @@
 import { getSyncCursor } from '@/store/data/selectors'
 import { getToken } from '@/store/token'
 import { track } from '@/6-shared/analytics'
-import { captureError, captureDataWarnings } from '@/6-shared/diagnostics'
+import {
+  captureError,
+  captureDataWarnings,
+  captureReloadFailure,
+} from '@/6-shared/diagnostics'
 import {
   syncFinished,
   syncStarted,
   syncStatusChanged,
+  type TLastSyncResult,
   type TSyncStatus,
 } from '@/store/sync'
 import { formatDate } from '@/6-shared/helpers/date'
@@ -264,7 +269,13 @@ function exchangeWithoutPush(
         diff
       )
       if (!response.data) {
-        dispatch(syncFinished(failedResult(now(runtime), response.error)))
+        if (fullReload) captureReloadFailure('request', response.status)
+        const failure = fullReload
+          ? reloadRequestFailure(response.status)
+          : undefined
+        dispatch(
+          syncFinished(failedResult(now(runtime), response.error, failure))
+        )
         return
       }
       const previous = getState().data.base
@@ -303,7 +314,7 @@ function exchangeWithoutPush(
             `Full reload ${kind} recovery required: ${reportableRecoveryReason(reason)}`
           )
         )
-        dispatch(syncFinished(failedResult(now(runtime), reason)))
+        dispatch(syncFinished(failedResult(now(runtime), reason, 'validation')))
         return
       }
       await dispatch(refreshSelectedHistoryPoint())
@@ -312,11 +323,10 @@ function exchangeWithoutPush(
       dispatch(syncFinished(successResult(now(runtime))))
     } catch (error) {
       const errorMessage = getErrorMessage(error)
-      console.error('Syncing failed', error)
-      if (fullReload) {
-        captureError(error instanceof Error ? error : new Error(errorMessage))
-      }
-      dispatch(syncFinished(failedResult(now(runtime), errorMessage)))
+      if (fullReload) captureReloadFailure('unexpected')
+      else console.error('Syncing failed', error)
+      const failure = fullReload ? 'unexpected' : undefined
+      dispatch(syncFinished(failedResult(now(runtime), errorMessage, failure)))
     }
   }
 }
@@ -344,8 +354,20 @@ function successResult(finishedAt: number) {
   return { isSuccessful: true, finishedAt, errorMessage: null }
 }
 
-function failedResult(finishedAt: number, errorMessage: string) {
-  return { isSuccessful: false, finishedAt, errorMessage }
+function reloadRequestFailure(
+  status?: number
+): TLastSyncResult['reloadFailure'] {
+  if (status === 401 || status === 403) return 'access'
+  if (status === 429) return 'busy'
+  return status === undefined ? 'connection' : 'response'
+}
+
+function failedResult(
+  finishedAt: number,
+  errorMessage: string,
+  reloadFailure?: TLastSyncResult['reloadFailure']
+): TLastSyncResult {
+  return { isSuccessful: false, finishedAt, errorMessage, reloadFailure }
 }
 
 function getErrorMessage(error: unknown): string {

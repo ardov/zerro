@@ -633,8 +633,21 @@ export const en: typeof ru = {
     invalidCurrentStateConfirm: 'Reload data',
     journalRecoveryTitle: 'Local data needs recovery',
     journalRecoveryDescription:
-      'The accepted server state failed an integrity check. Reloading downloads a complete server state; unsynchronized commands remain queued, and retained history stays available within its limits.',
+      'Reload your data from Zenmoney. Unsynced changes will stay in the queue.',
     journalRecoveryConfirm: 'Reload data',
+    journalRecoveryLoading: 'Reloading…',
+    journalRecoveryRetry: 'Try again',
+    journalRecoveryError: {
+      connection:
+        'Could not load data from Zenmoney. Check your connection and try again.',
+      access:
+        'Zenmoney denied access. Check that you can sign in to Zenmoney and try again.',
+      busy: 'Too many requests. Wait a minute and try again.',
+      response: 'Zenmoney did not return usable data. Try again later.',
+      validation:
+        'The downloaded data failed a consistency check. If this keeps happening, share the diagnostic below with support.',
+      unexpected: 'Could not restore your data. Try again or contact support.',
+    },
     journalRecoveryDiagnostic: 'Diagnostic',
     outboxRecoveryTitle: 'Local changes are damaged',
     outboxRecoveryDescription:

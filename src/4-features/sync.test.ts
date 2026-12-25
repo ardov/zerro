@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { configureImmer } from '@/store/immer'
 import type { TNormalizedPatch } from '@/6-shared/types'
 import * as replica from '@/zerro-core/replica'
-import { captureError } from '@/6-shared/diagnostics'
+import { captureError, captureReloadFailure } from '@/6-shared/diagnostics'
 
 const { syncMock } = vi.hoisted(() => ({
   syncMock: vi.fn(),
@@ -19,6 +19,7 @@ vi.mock('@/6-shared/api/syncDiff', () => ({ sync: syncMock }))
 vi.mock('@/6-shared/analytics', () => ({ track: vi.fn() }))
 vi.mock('@/6-shared/diagnostics', () => ({
   captureError: vi.fn(),
+  captureReloadFailure: vi.fn(),
   captureDataWarnings: vi.fn(),
 }))
 
@@ -675,6 +676,50 @@ describe('refreshData', () => {
 describe('reloadData', () => {
   beforeEach(() => {
     syncMock.mockClear()
+    vi.mocked(captureReloadFailure).mockClear()
+  })
+
+  it.each([
+    [undefined, 'connection'],
+    [401, 'access'],
+    [403, 'access'],
+    [429, 'busy'],
+    [503, 'response'],
+  ] as const)(
+    'reports a failed reload (%s) and clears the error after retry',
+    async (status, failure) => {
+      const store = makeSyncedStore()
+      store.dispatch(
+        hydrateRecoveryOutbox({
+          rootUserId: 7,
+          outbox: [],
+          reason: 'broken checkpoint',
+        })
+      )
+      syncMock.mockResolvedValueOnce({ error: 'private response', status })
+      await store.dispatch(reloadData())
+      expect(captureReloadFailure).toHaveBeenCalledExactlyOnceWith(
+        'request',
+        status
+      )
+      expect(store.getState().sync).toMatchObject({
+        status: { kind: 'idle' },
+        lastResult: { isSuccessful: false, reloadFailure: failure },
+      })
+      expect(store.getState().data.journalRecoveryRequired).toBe(true)
+      syncMock.mockResolvedValueOnce({ data: { serverTimestamp: 300_000 } })
+      await store.dispatch(reloadData())
+      expect(store.getState().sync.lastResult?.reloadFailure).toBeUndefined()
+      expect(store.getState().data.journalRecoveryRequired).toBe(false)
+    }
+  )
+
+  it('keeps background pull failures out of recovery diagnostics', async () => {
+    const store = makeSyncedStore()
+    syncMock.mockResolvedValueOnce({ error: 'offline' })
+    await store.dispatch(refreshData())
+    expect(store.getState().sync.lastResult?.reloadFailure).toBeUndefined()
+    expect(captureReloadFailure).not.toHaveBeenCalled()
   })
 
   it('requests a complete pull and keeps pending commands during recovery', async () => {

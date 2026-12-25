@@ -7,6 +7,8 @@ export type TLastSyncResult = {
   finishedAt: number
   isSuccessful: boolean
   errorMessage: string | null
+  reloadFailure?:
+    'connection' | 'access' | 'busy' | 'response' | 'validation' | 'unexpected'
 }
 
 /** A stopped run keeps its byte bound; a retry derives requests anew from the remaining replica. */
