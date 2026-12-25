@@ -36,7 +36,14 @@ export type TEntityReference = {
 export const entityReferences: readonly TEntityReference[] = [
   { from: 'country', field: 'currency', to: 'instrument' },
 
-  { from: 'company', field: 'country', to: 'country', nullable: true },
+  // A company update can reference a country absent from the local catalog.
+  {
+    from: 'company',
+    field: 'country',
+    to: 'country',
+    nullable: true,
+    allowMissingTarget: true,
+  },
 
   { from: 'user', field: 'parent', to: 'user', nullable: true },
   { from: 'user', field: 'currency', to: 'instrument' },

@@ -234,6 +234,42 @@ describe('replica recovery across persisted reloads', () => {
     }
   )
 
+  it('keeps an unknown company country across a pull, restart and full reload', async () => {
+    const company = {
+      id: 12,
+      changed: 150_000,
+      title: 'Bank',
+      fullTitle: null,
+      www: null,
+      country: 999,
+      countryCode: null,
+      deleted: false,
+    }
+    const patch = { serverTimestamp: 200_000, company: [company] }
+    await seed(1)
+    const app = newApp()
+    await app.dispatch(loadLocalData())
+    syncMock.mockResolvedValueOnce({ data: patch })
+    await app.dispatch(refreshData())
+    await waitForPersistedReplica()
+
+    const reopened = newApp()
+    await reopened.dispatch(loadLocalData())
+    expect(reopened.getState().data).toMatchObject({
+      journalRecoveryRequired: false,
+      current: {
+        company: { 12: company },
+        account: { cash: { title: 'Wallet' } },
+      },
+    })
+
+    syncMock.mockResolvedValueOnce({ data: { ...familyResponse(1), ...patch } })
+    await reopened.dispatch(reloadData())
+    expect(reopened.getState().sync.lastResult?.isSuccessful).toBe(true)
+    expect(reopened.getState().data.base.company[12]).toEqual(company)
+    expect(reopened.getState().data.outbox).toEqual([pending])
+  })
+
   it('loads a family with null countries and preserves pending edits through reload and undo/redo', async () => {
     await seed(null)
     const app = newApp()
